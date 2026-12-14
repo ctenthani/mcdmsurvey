@@ -48,3 +48,11 @@ See `docs/expert-readiness-audit.md` for release evidence and remaining research
 New drafts request a read-only serial code such as `MWPV-000001` from `/.netlify/functions/respondent-code`. A site-wide Netlify Blobs registry changes the counter and draft allocation atomically using ETags. Its strong-consistency store survives deployments. The request UUID is stored with the local draft, so reloading or retrying retrieves the same code. A new response receives a new number; abandoned drafts can leave gaps. The sequence is not the count of completed participants. Existing codes are preserved and clearing received survey forms does not reset or reuse numbers. No additional API credential is required for the native Netlify function.
 
 The regression suite also tests 32 simultaneous allocations, duplicate requests, retries, invalid requests and persistence.
+
+## Novice respondent review — version 2026.12.14-v5
+
+Respondents finish a section before seeing review requests. The page then focuses one named question, showing its existing answer and a concrete revision on the allowed 1–9 scale. Candidates are ranked by the reduction in the full matrix CR, with smaller changes breaking ties. No value is altered unless the respondent accepts the suggestion or chooses their own answer. They can also keep that answer and review another question. The CR threshold and geometric-mean weighting method are unchanged. Calculations and supporting comparisons are available in collapsed details.
+
+All guided changes retain the original and revised values, question key, timestamp and source in `revision_log_json` and JSON backups. Manual revisions are also logged. These fields allow researchers to distinguish assisted revisions in the analysis; a lower CR is not evidence that a substantive priority is objectively correct.
+
+`node scripts/preview.cjs` serves an isolated local preview with a mock respondent code and production submissions disabled.

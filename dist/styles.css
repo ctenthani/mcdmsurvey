@@ -237,3 +237,12 @@ footer { width: min(1400px, calc(100% - 2rem)); margin: 0 auto 2rem; color: var(
 .comparison-card {scroll-margin-top:1rem;}
 .comparison-card:focus {outline:3px solid var(--teal);outline-offset:4px;}
 @media(max-width:900px){.nav-label{display:inline;font-size:.78rem;}.nav-step{align-items:center;gap:.3rem;}.nav-index{flex-shrink:0;}}
+
+.simple-feedback {display:block;}
+.guided-review {border:2px solid #b56521;padding:1rem;border-radius:12px;background:#fffaf1;}
+.guided-review h3 {margin-top:0;}
+.guided-review label {display:block;font-weight:700;margin-top:1rem;}
+.guided-review select {width:100%;max-width:100%;min-height:48px;margin:.5rem 0;white-space:normal;}
+.guided-review .button {width:100%;white-space:normal;}
+.guided-review .text-button {display:block;margin:.75rem 0;}
+.calculation-details {margin-top:1rem;font-size:.9rem;}

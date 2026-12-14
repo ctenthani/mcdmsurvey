@@ -1,6 +1,6 @@
 "use strict";
 
-const VERSION = "2026.12.14-v4";
+const VERSION = "2026.12.14-v5";
 const STORAGE_KEY = "malawi-solar-ahp-survey-v2";
 const CR_LIMIT = 0.10;
 const INTENSITIES = [
@@ -105,6 +105,7 @@ const blankState = () => ({
   profile: {respondent_code:"", stakeholder_group:"", organisation:"", job_role:"", energy_experience:"", sector_involvement:"", decision_role:"", time_commitment:"", conflict_interest:"", ahp_familiarity:"", district:""},
   answers: {},
   pendingAnswers: {},
+  revisionLog: [],
   submissionId: null,
   respondentRequestId: null,
   comments: "",
@@ -293,7 +294,7 @@ function renderIntro() {
   const estimate=COMPLETION_ESTIMATES[p.stakeholder_group];
   return `<div class="workspace-header">
     <p class="section-kicker">Before you begin</p>
-    <h1>Make each comparison as an expert judgement</h1>
+    <h1>Tell us which matters more</h1>
     <p class="lead">This questionnaire estimates the relative importance of sustainability criteria for standalone solar photovoltaic projects in Malawi. Your estimated completion time will appear after you select your stakeholder group.</p>
   </div>
   <div class="instruction-grid">
@@ -301,12 +302,12 @@ function renderIntro() {
       <li>Judge long-term importance, not present performance or ease of measurement.</li>
       <li>First identify whether A or B is more important, or whether they are equal.</li>
       <li>Equal importance is recorded as 1. If one term is more important, rate the strength from 2 to 9.</li>
-      <li>The reverse entry is calculated automatically. For example, A = 5 relative to B means B = 1/5 relative to A.</li>
+      <li>The survey does the calculations for you; you only choose which item matters more and how much.</li>
       <li>Select the ? beside any term to read its detailed definition before judging it.</li>
     </ul></article>
-    <article class="info-card"><h2>What the consistency feedback means</h2><p>Formal CR requires every comparison in a section. Before then, the page checks completed three-item cycles and warns when they conflict. Once the matrix is complete, CR updates instantly. CR ≤ 0.10 is required to continue.</p></article>
-    <article class="info-card example-card"><h2>Worked example</h2><p>If Technical Performance is strongly more important than Environmental Appropriateness, select Technical Performance and intensity 5. The webpage records the reverse comparison automatically as 1/5.</p></article>
-    <article class="info-card"><h2>How to respond to a warning</h2><p>Read the named comparisons again and look for an unintended logical cycle. Correct an accidental or misunderstood response. Do not alter a considered judgement solely to force CR below the threshold.</p></article>
+    <article class="info-card"><h2>What the consistency feedback means</h2><p>Finish the questions in a section first. If some answers do not fit together, we will show one question at a time with your answer and a suggested revision. You decide whether to use it.</p></article>
+    <article class="info-card example-card"><h2>Worked example</h2><p>If Technical Performance is strongly more important than Environmental Appropriateness, choose Technical Performance, then “Strongly more important”. The survey records the comparison for you.</p></article>
+    <article class="info-card"><h2>How to respond to a warning</h2><p>Use “This matches my view” if you agree with the suggestion. Otherwise choose your own answer or review another question. You do not need to know AHP or do any calculations.</p></article>
   </div>
   <div class="consent-box">
     <h2>Voluntary participation</h2>
@@ -383,21 +384,72 @@ function renderConflict(block,t,index) {
     <p>Review any of these three answers for a reversal, a misunderstood term or an unintended intensity. The calculation cannot establish which answer is wrong. Keep your considered expert judgement; no answer will be changed automatically.</p>
     <div class="review-links">${comparisonPointer(block,t.i,t.j)}${comparisonPointer(block,t.j,t.k)}${comparisonPointer(block,t.i,t.k)}</div></article>`;
 }
-function renderFeedback(block, a) {
-  const conflicts=(a.triads||[]).filter(t=>t.factor>2).slice(0,3);
-  if (!a.complete) return `<section class="feedback-panel ${conflicts.length?'partial-warning':''}" aria-live="polite">
-    <div class="cr-value"><strong>—</strong><span>Formal CR pending</span></div>
-    <div class="feedback-copy"><h2>${a.total-a.answered} comparison${a.total-a.answered===1?'':'s'} still required</h2>
-    <p>Complete every comparison before the formal consistency ratio can be calculated. Three-answer checks below are preliminary; they are not the formal CR.</p>
-    ${conflicts.map((t,i)=>renderConflict(block,t,i)).join('')||`<p>${escapeHtml(triadText(block,a.worstTriad))}</p>`}</div></section>`;
-  const pass=a.cr<=CR_LIMIT;
-  return `<section class="feedback-panel ${pass?'pass':'fail'}" aria-live="polite">
-    <div class="cr-value"><strong>${a.cr.toFixed(Math.abs(a.cr-CR_LIMIT)<0.00005?6:4)}</strong><span>Consistency ratio</span></div>
-    <div class="feedback-copy"><h2>${pass?'Consistency check passed':'Please review the conflicting answers'}</h2>
-    <p>${pass?'CR is within the study maximum of 0.10. You may continue.':'The pattern across this section gives CR above 0.10. The examples below explain which answers conflict and link to each one.'}</p>
-    ${pass?'':conflicts.map((t,i)=>renderConflict(block,t,i)).join('')}
-    ${!pass&&a.worstPair?`<p>Also worth reviewing: the comparison most sensitive in a one-pair diagnostic. This is a pointer, not proof of a wrong answer.</p>${comparisonPointer(block,a.worstPair.i,a.worstPair.j)}`:''}
-    <details><summary>View current calculated priorities</summary>${renderWeights(block,a.weights)}</details></div></section>`;
+function judgementText(block,i,j,value){
+  const nameA=block.items[i][1],nameB=block.items[j][1];
+  if(Math.abs(value-1)<1e-9)return nameA+' and '+nameB+' matter equally';
+  const intensity=Math.round(value>1?value:1/value);
+  const phrase=INTENSITIES.find(([number])=>number===intensity)?.[1]||'More important';
+  return (value>1?nameA:nameB)+' — '+phrase.toLowerCase()+' than '+(value>1?nameB:nameA);
+}
+function answerOptions(){return [{code:'eq',value:1},...INTENSITIES.map(([n])=>({code:'a'+n,value:n})),...INTENSITIES.map(([n])=>({code:'b'+n,value:1/n}))];}
+function reviewOptions(block,a){
+  if(!a.complete||a.cr<=CR_LIMIT)return [];
+  if(a.reviewCandidates)return a.reviewCandidates;
+  const options=[];
+  for(const pair of pairsFor(block)){
+    const current=a.matrix[pair.i][pair.j];let best=null;
+    for(const answer of answerOptions()){
+      if(Math.abs(answer.value-current)<1e-10)continue;
+      const revised=a.matrix.map(row=>[...row]);revised[pair.i][pair.j]=answer.value;revised[pair.j][pair.i]=1/answer.value;
+      const cr=crForMatrix(revised).cr,change=Math.abs(Math.log(answer.value/current));
+      if(cr<a.cr-1e-10&&(!best||cr<best.cr-1e-10||Math.abs(cr-best.cr)<1e-10&&change<best.change))best={...pair,...answer,current,cr,change};
+    }
+    if(best)options.push(best);
+  }
+  return a.reviewCandidates=options.sort((a,b)=>a.cr-b.cr||a.change-b.change||a.key.localeCompare(b.key));
+}
+let reviewOffset=0;
+function renderFeedback(block,a){
+  if(!a.complete)return `<section class="feedback-panel simple-feedback" aria-live="polite"><div class="feedback-copy"><h2>${a.answered} of ${a.total} answered</h2><p>Choose what matters more in each question. We will help you review any answers that do not fit together when this section is complete.</p></div></section>`;
+  const pass=a.cr<=CR_LIMIT,options=pass?[]:reviewOptions(block,a),review=options.length?options[reviewOffset%options.length]:null;
+  const number=review?pairsFor(block).findIndex(p=>p.key===review.key)+1:null;
+  let support=null;
+  if(review){
+    const paths=block.items.map((_,k)=>({k,value:a.matrix[review.i][k]*a.matrix[k][review.j]})).filter(p=>p.k!==review.i&&p.k!==review.j);
+    support=paths.sort((x,y)=>Math.abs(Math.log(x.value/review.value))-Math.abs(Math.log(y.value/review.value)))[0];
+  }
+  return `<section class="feedback-panel simple-feedback ${pass?'pass':'fail'}" aria-live="polite"><div class="feedback-copy">
+    <h2>${pass?'This section is ready':'Review question '+number}</h2>
+    ${pass?'<p>Your answers fit together. Select Continue to go on.</p>':review?`<p>One answer to look at first. You can review it right here.</p>
+    <div class="guided-review" data-guided-review="${review.key}" role="group" aria-labelledby="guidedQuestionTitle"><h3 id="guidedQuestionTitle" tabindex="-1">Question ${number}: ${escapeHtml(block.items[review.i][1])} or ${escapeHtml(block.items[review.j][1])}?</h3>
+    <p><strong>Your answer:</strong> ${escapeHtml(judgementText(block,review.i,review.j,review.current))}.</p>
+    <p><strong>Suggested revision:</strong> ${escapeHtml(judgementText(block,review.i,review.j,review.value))}.</p>
+    <p class="hint">This suggestion fits your other answers better. Use it only if it reflects your opinion.</p>
+    <button type="button" class="button primary" data-accept-guidance="${review.key}" data-code="${review.code}">This matches my view — update answer</button>
+    <label for="guidedAnswer">Or choose your own revised answer</label>
+    <select id="guidedAnswer" data-guided-answer="${review.key}" aria-label="Your revised answer for question ${number}">
+      <option value="">Choose an answer…</option>${answerOptions().map(answer=>`<option value="${answer.code}">${escapeHtml(judgementText(block,review.i,review.j,answer.value))}</option>`).join('')}
+    </select>
+    <button type="button" class="text-button" data-next-review>Keep this answer; show another question</button>
+    <details><summary>Why review this answer?</summary><p>You also said: ${escapeHtml(judgementText(block,review.i,support.k,a.matrix[review.i][support.k]))}; and ${escapeHtml(judgementText(block,support.k,review.j,a.matrix[support.k][review.j]))}. Taken together, these answers point ${support.value>1?'towards '+escapeHtml(block.items[review.i][1]):support.value<1?'towards '+escapeHtml(block.items[review.j][1]):'towards equal importance'}.</p><p>There is no single objectively wrong answer here. You can change this answer, review another question, or edit any comparison below.</p>${comparisonPointer(block,review.i,review.j)}</details></div>`:'<p>Please review your comparisons below. Some answers do not fit together yet.</p>'}
+    <details class="calculation-details"><summary>How the check is calculated</summary><p>Consistency ratio: ${a.cr.toFixed(4)}. Study maximum: 0.10. ${pass?'Within the maximum.':'The section still needs review; one revision may not resolve every conflict.'}</p>${renderWeights(block,a.weights)}</details>
+  </div></section>`;
+}
+function focusConsistencyReview(){
+  const box=screen.querySelector('.guided-review')||screen.querySelector('.feedback-panel');
+  box?.scrollIntoView({behavior:'smooth',block:'start'});
+  screen.querySelector('#guidedQuestionTitle')?.focus({preventScroll:true});
+}
+function reviseAnswer(key,code,source){
+  const block=BLOCKS[state.step-1];
+  if(!block||!pairsFor(block).some(p=>p.key===key)||!answerOptions().some(a=>a.code===code))return;
+  const before=state.answers[key]||'';
+  if(before===code)return;
+  state.revisionLog ||= [];
+  state.revisionLog.push({key,from:before,to:code,source,at:new Date().toISOString()});
+  state.answers[key]=code;delete state.pendingAnswers[key];reviewOffset=0;
+  validationMessage='';saveState();render();
+  focusConsistencyReview();
 }
 
 function renderWeights(block, weights) {
@@ -410,7 +462,7 @@ function renderBlock(block, index) {
   const pairs=pairsFor(block);
   const a=analyseMatrix(block);
   return `<div class="workspace-header"><p class="section-kicker">Section ${applicableBlocks().findIndex(b=>b.id===block.id)+1} of ${applicableBlocks().length}</p><h1>${escapeHtml(block.title)}</h1><p class="lead">${escapeHtml(block.intro)}</p></div>
-    <div class="matrix-topline"><p><strong>Remember:</strong> Select A, B or equal importance, then the intensity. The reciprocal is calculated for you.</p><span class="counter">${a.answered} / ${a.total} answered</span></div>
+    <div class="matrix-topline"><p><strong>Remember:</strong> Select A, B or equal importance, then the intensity. There are no right or wrong priorities. Choose what you believe matters most.</p><span class="counter">${a.answered} / ${a.total} answered</span></div>
     ${renderFeedback(block,a)}
     <div class="comparison-list">${pairs.map((p,k)=>renderComparison(block,p,k,a)).join('')}</div>
     ${validationMessage?`<p class="validation-summary" role="alert">${escapeHtml(validationMessage)}</p>`:""}`;
@@ -431,18 +483,18 @@ function termHelp(item,side) {
 
 function renderComparison(block,p,k,analysis) {
   const itemA=block.items[p.i], itemB=block.items[p.j], selected=state.answers[p.key]||"", decoded=state.pendingAnswers?.[p.key]||decodeAnswer(selected);
-  const related=(analysis.triads||[]).filter(t=>t.factor>2).slice(0,3).some(t=>[pairKey(block.id,t.i,t.j),pairKey(block.id,t.j,t.k),pairKey(block.id,t.i,t.k)].includes(p.key));
-  const problem=(!analysis.complete||analysis.cr>CR_LIMIT)&&(related||analysis.worstPair?.key===p.key);
+  const reviews=reviewOptions(block,analysis);
+  const problem=reviews.length>0&&reviews[reviewOffset%reviews.length].key===p.key;
   const missing=!selected;
   return `<article class="comparison-card ${problem?'inconsistent':''} ${missing?'missing-response':''}" id="comparison-${p.key}" tabindex="-1">
-    <div class="comparison-heading"><span class="comparison-number">Comparison ${k+1}</span>${problem?'<span class="problem-badge">Review this answer with the linked comparisons</span>':missing?'<span class="missing-badge">Response required</span>':''}</div>
-    <p class="comparison-question">Which criterion is more important for this assessment, and by what intensity?</p>
+    <div class="comparison-heading"><span class="comparison-number">Comparison ${k+1}</span>${problem?'<span class="problem-badge">Review this answer above</span>':missing?'<span class="missing-badge">Response required</span>':''}</div>
+    <p class="comparison-question">Which of these matters more for a lasting solar PV project?</p>
     <div class="term-row">${termHelp(itemA,"A")}${termHelp(itemB,"B")}</div>
     <div class="judgement-controls">
-      <label>More important criterion<select data-direction="${p.key}" aria-label="More important criterion for comparison ${k+1}">
+      <label>Which matters more?<select data-direction="${p.key}" aria-label="More important criterion for comparison ${k+1}">
         <option value="">Select A, B or equal</option><option value="a" ${decoded.direction==='a'?'selected':''}>A — ${escapeHtml(itemA[1])}</option><option value="equal" ${decoded.direction==='equal'?'selected':''}>1 — Equal importance</option><option value="b" ${decoded.direction==='b'?'selected':''}>B — ${escapeHtml(itemB[1])}</option>
       </select></label>
-      <label>Intensity on the 1–9 scale<select data-intensity="${p.key}" ${!decoded.direction||decoded.direction==='equal'?'disabled':''} aria-label="Importance intensity for comparison ${k+1}">
+      <label>How much more important?<select data-intensity="${p.key}" ${!decoded.direction||decoded.direction==='equal'?'disabled':''} aria-label="Importance intensity for comparison ${k+1}">
         <option value="">${decoded.direction==='equal'?'1 — Equal importance':'Select intensity'}</option>${INTENSITIES.map(([v,l])=>`<option value="${v}" ${String(v)===decoded.intensity?'selected':''}>${v} — ${escapeHtml(l)}</option>`).join('')}
       </select></label>
     </div>
@@ -483,6 +535,9 @@ function wireScreen() {
   } else if (state.step<=BLOCKS.length) {
     screen.querySelectorAll("[data-direction]").forEach(el=>el.addEventListener("change",()=>updateJudgement(el.dataset.direction,"direction",el.value)));
     screen.querySelectorAll("[data-intensity]").forEach(el=>el.addEventListener("change",()=>updateJudgement(el.dataset.intensity,"intensity",el.value)));
+    screen.querySelector('[data-accept-guidance]')?.addEventListener('click',event=>{const button=event.currentTarget;const current=reviewOptions(BLOCKS[state.step-1],analyseMatrix(BLOCKS[state.step-1]));if(current.some(r=>r.key===button.dataset.acceptGuidance&&r.code===button.dataset.code))reviseAnswer(button.dataset.acceptGuidance,button.dataset.code,'accepted consistency suggestion');});
+    screen.querySelector('[data-guided-answer]')?.addEventListener('change',event=>{if(event.target.value)reviseAnswer(event.target.dataset.guidedAnswer,event.target.value,'respondent revised during guided review');});
+    screen.querySelector('[data-next-review]')?.addEventListener('click',()=>{reviewOffset++;render();});
     screen.querySelectorAll("[data-review-key]").forEach(button=>button.addEventListener("click",()=>{
       const target=document.getElementById('comparison-'+button.dataset.reviewKey);
       target?.scrollIntoView({behavior:"smooth",block:"center"});target?.focus({preventScroll:true});
@@ -497,6 +552,7 @@ function wireScreen() {
 function updateJudgement(key,part,value) {
   const directionControl=screen.querySelector(`[data-direction="${key}"]`);
   const intensityControl=screen.querySelector(`[data-intensity="${key}"]`);
+  const previous=state.answers[key]||"";
   const current={
     direction: part==="direction" ? value : (directionControl?.value || decodeAnswer(state.answers[key]||"").direction),
     intensity: part==="intensity" ? value : (intensityControl?.value || decodeAnswer(state.answers[key]||"").intensity)
@@ -510,7 +566,10 @@ function updateJudgement(key,part,value) {
     state.answers[key]=current.direction==="equal"?"eq":`${current.direction}${current.intensity}`;
     delete state.pendingAnswers[key];
   }
-  validationMessage=""; saveState(); render();
+  if(previous&&previous!==(state.answers[key]||'')){state.revisionLog ||= [];state.revisionLog.push({key,from:previous,to:state.answers[key]||'',source:'respondent edited comparison',at:new Date().toISOString()});}
+  reviewOffset=0;validationMessage=""; saveState(); render();
+  const block=BLOCKS[state.step-1],checked=block?analyseMatrix(block):null;
+  if(checked?.complete&&checked.cr>CR_LIMIT){focusConsistencyReview();return;}
   const selector=part==='direction'&&current.direction&&current.direction!=='equal'&&!current.intensity?'[data-intensity="'+key+'"]':'[data-'+part+'="'+key+'"]';
   screen.querySelector(selector)?.focus({preventScroll:true});
 
@@ -534,7 +593,7 @@ nextButton.addEventListener("click",async()=>{
   } else if (state.step<=BLOCKS.length) {
     const block=BLOCKS[state.step-1], a=analyseMatrix(block);
     if (!a.complete) {validationMessage=`Complete the remaining ${a.total-a.answered} comparison${a.total-a.answered===1?'':'s'} before continuing.`;render();return;}
-    if (a.cr>CR_LIMIT) {validationMessage=`The section cannot be completed while CR is ${a.cr.toFixed(3)}. Review the diagnostic above and revise the relevant comparisons.`;render();return;}
+    if (a.cr>CR_LIMIT) {validationMessage=`A few answers still need review. Use the suggested revision or choose your own answer in the review box above.`;render();focusConsistencyReview();return;}
   } else { await submitSurvey(); return; }
   const visible=visibleStepIndices(),pos=visible.indexOf(state.step);
   state.step=visible[Math.min(visible.length-1,pos+1)];validationMessage="";saveState();render();window.scrollTo({top:0,behavior:"smooth"});
@@ -550,7 +609,7 @@ function researchRecord() {
     const a=analyseMatrix(block);
     analyses[block.id]={cr:a.complete?a.cr:null, lambdaMax:a.complete?a.lambdaMax:null, ci:a.complete?a.ci:null, weights:a.complete?Object.fromEntries(block.items.map((item,i)=>[item[0],a.weights[i]])):null};
   }
-  return {instrumentVersion:VERSION, startedAt:state.startedAt, submittedAt:new Date().toISOString(), profile:state.profile, consistencyMethod:"Perron eigenvalue CR; row-geometric-mean weights", assignedModules:applicableBlocks().map(b=>b.id), answers:Object.fromEntries(applicableBlocks().flatMap(b=>pairsFor(b)).filter(p=>numericAnswer(p.key)!==null).map(p=>[p.key,state.answers[p.key]])), consent:state.consent, submissionId:state.submissionId, analyses, comments:state.comments};
+  return {instrumentVersion:VERSION, startedAt:state.startedAt, submittedAt:new Date().toISOString(), profile:state.profile, consistencyMethod:"Perron eigenvalue CR; row-geometric-mean weights; respondent-confirmed guidance logged", revisionLog:state.revisionLog||[], assignedModules:applicableBlocks().map(b=>b.id), answers:Object.fromEntries(applicableBlocks().flatMap(b=>pairsFor(b)).filter(p=>numericAnswer(p.key)!==null).map(p=>[p.key,state.answers[p.key]])), consent:state.consent, submissionId:state.submissionId, analyses, comments:state.comments};
 }
 
 function startNewResponse() {
@@ -581,6 +640,7 @@ async function submitSurvey() {
     "form-name":"ahp-survey", consent:state.consent, ...state.profile, comments:state.comments,
     assigned_modules:record.assignedModules.join(","),
     responses_json:JSON.stringify(record.answers),
+    revision_log_json:JSON.stringify(record.revisionLog),
     weights_json:JSON.stringify(Object.fromEntries(Object.entries(record.analyses).map(([k,v])=>[k,v.weights]))),
     cr_json:JSON.stringify(Object.fromEntries(Object.entries(record.analyses).map(([k,v])=>[k,v.cr]))),
     started_at:record.startedAt, submitted_at:record.submittedAt, instrument_version:VERSION, submission_id:submissionId
