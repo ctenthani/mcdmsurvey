@@ -29,7 +29,7 @@ The owner page aggregates accepted individual matrices by geometric mean, recalc
 - Eligibility requires at least two years of relevant experience, current or recent sector involvement, a decision-making or advisory role, adequate time, and no relevant project-level conflict.
 - All eligible respondents complete the dimension matrix. Within-dimension modules are assigned automatically according to their selected stakeholder group and domain expertise.
 - A ? control beside every dimension and subcriterion displays its detailed Malawi-contextualised definition.
-- The questionnaire displays a stakeholder-specific completion estimate after category selection: government/regulatory and academic/research respondents, 12–18 minutes; NGO/development-partner respondents, 14–20 minutes; private-sector respondents, 10–15 minutes; and community representatives, 11–17 minutes. These estimates reflect the assigned number of pairwise comparisons and allow time for definitions and consistency review.
+- The questionnaire displays an estimated completion time of 10–15 minutes for every stakeholder group, revised following the researcher’s pilot feedback. It explains that reviewing answers may take longer. Comparison counts and module assignments are unchanged.
 
 ## Data protection
 

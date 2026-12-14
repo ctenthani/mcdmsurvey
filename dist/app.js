@@ -88,11 +88,11 @@ const MODULES_BY_STAKEHOLDER = {
 };
 
 const COMPLETION_ESTIMATES = {
-  government: {minutes:"12–18 minutes", comparisons:37},
-  academia: {minutes:"12–18 minutes", comparisons:37},
-  ngo: {minutes:"14–20 minutes", comparisons:41},
+  government: {minutes:"10–15 minutes", comparisons:37},
+  academia: {minutes:"10–15 minutes", comparisons:37},
+  ngo: {minutes:"10–15 minutes", comparisons:41},
   private: {minutes:"10–15 minutes", comparisons:31},
-  community: {minutes:"11–17 minutes", comparisons:35}
+  community: {minutes:"10–15 minutes", comparisons:35}
 };
 
 const STEPS = [{id:"intro", short:"Start", title:"Instructions and profile"}, ...BLOCKS, {id:"submit", short:"Submit", title:"Final review"}];
@@ -304,7 +304,7 @@ function renderIntro() {
     </ul></article>
     <article class="info-card"><h2>What the consistency feedback means</h2><p>Finish the questions in a section first. If some answers do not fit together, we will show one question at a time with your answer and a suggested revision. You decide whether to use it.</p></article>
     <article class="info-card example-card"><h2>Worked example</h2><p>If Technical Performance is strongly more important than Environmental Appropriateness, choose Technical Performance, then “Strongly more important”. The survey records the comparison for you.</p></article>
-    <article class="info-card"><h2>How to respond to a warning</h2><p>Use “This matches my view” if you agree with the suggestion. Otherwise choose your own answer or review another question. You do not need to know AHP or do any calculations.</p></article>
+    <article class="info-card"><h2>How to respond to a warning</h2><p>Use “This matches my view” if you agree with the suggestion. Otherwise choose your own answer or review another question. You do not need to have used this method before or do any calculations.</p></article>
   </div>
   </details>
   <div class="consent-box">
@@ -316,9 +316,7 @@ function renderIntro() {
   ${validationMessage?`<p class="validation-summary" role="alert">${escapeHtml(validationMessage)}</p>`:""}
   ${state.consent==='no'?'<p class="validation-summary">You have chosen not to participate. Close the page or change the selection if this was accidental.</p>':''}
   <div class="eligibility-panel">
-    <p class="section-kicker">Eligibility screening</p>
-    <h2>Respondent eligibility requirements</h2>
-    <p>Proceed only if you have at least two years of relevant experience, current or recent off-grid solar involvement, a decision-making or advisory role, enough time for your assigned modules, and no relevant project-level conflict.</p>
+    <h2>About your experience</h2>
     <div class="field-grid">
       ${selectField("energy_experience","Relevant off-grid solar PV experience",p.energy_experience,[["","Select one"],["lt2","Fewer than 2 years"],["2_4","2–4 years"],["5_9","5–9 years"],["10_14","10–14 years"],["15plus","15 years or more"]],true)}
       ${selectField("sector_involvement","Current or recent involvement in standalone solar PV design, implementation, regulation, financing or governance",p.sector_involvement,[["","Select one"],["yes","Yes"],["no","No"]],true)}
@@ -333,17 +331,18 @@ function renderIntro() {
     ${selectField("stakeholder_group","Stakeholder group",p.stakeholder_group,[["","Select one"],["government","Government or regulatory body"],["academia","Academic or research institution"],["ngo","NGO or development partner"],["private","Private-sector actor"],["community","Community representative"]],true)}
     ${field("organisation","Organisation or institution",p.organisation,"Optional; leave blank if disclosure could identify you.",false)}
     ${field("job_role","Professional role or area of responsibility",p.job_role,"Do not enter a personal name.",true)}
-    ${selectField("ahp_familiarity","Familiarity with AHP",p.ahp_familiarity,[["","Select one"],["none","No prior familiarity"],["basic","Basic familiarity"],["used","Have used AHP before"],["expert","Advanced or expert experience"]],true)}
+    ${selectField("ahp_familiarity","Familiarity with AHP (Analytic Hierarchy Process)",p.ahp_familiarity,[["","Select one"],["none","No prior familiarity"],["basic","Basic familiarity"],["used","Have used AHP before"],["expert","Advanced or expert experience"]],true)}
     ${field("district","District or principal area of work",p.district,"Optional.",false)}
   </div>
-  ${p.stakeholder_group?`<div class="module-assignment"><p><strong>Your assigned modules:</strong> Sustainability dimensions, ${applicableBlocks().slice(1).map(b=>escapeHtml(b.title)).join(", ")}.</p><p><strong>Estimated completion time:</strong> ${escapeHtml(estimate.minutes)} for ${estimate.comparisons} pairwise comparisons, including time to read definitions and review consistency feedback. This is an estimate; the actual time depends on whether any judgements need reconsideration.</p></div>`:""}
+  ${p.stakeholder_group?`<div class="module-assignment"><p><strong>Your assigned modules:</strong> Sustainability dimensions, ${applicableBlocks().slice(1).map(b=>escapeHtml(b.title)).join(", ")}.</p><p><strong>Estimated completion time:</strong> ${escapeHtml(estimate.minutes)} for ${estimate.comparisons} comparisons. You may take longer if you choose to review your answers.</p></div>`:""}
   ${validationMessage?`<p class="validation-summary" role="alert">${escapeHtml(validationMessage)}</p>`:""}`;
 }
 
 function eligibilityNotice() {
   const e=eligibilityStatus();
-  if (!e.decided) return '<p class="eligibility-status neutral">Complete all five screening questions.</p>';
-  return `<p class="eligibility-status ${e.eligible?'eligible':'ineligible'}"><strong>${e.eligible?'Eligible to continue':'Not eligible for this questionnaire'}.</strong> ${escapeHtml(e.reason)}</p>`;
+  if (!e.decided) return '<p class="eligibility-status neutral">Please answer these five questions.</p>';
+  if(e.eligible)return '<p class="eligibility-status eligible">Thank you. You can continue.</p>';
+  return `<p class="eligibility-status ineligible">${escapeHtml(e.reason)}</p>`;
 }
 
 function field(name,label,value,hint,required,type="text") {
