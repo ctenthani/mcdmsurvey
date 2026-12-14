@@ -1,6 +1,7 @@
 {
   "scripts": {
-    "build": "esbuild src/auth.js --bundle --minify --format=iife --outfile=dist/auth.js"
+    "build": "esbuild src/auth.js --bundle --minify --format=iife --outfile=dist/auth.js",
+    "test": "node --test tests/*.test.cjs"
   },
   "devDependencies": {
     "@netlify/identity": "^2.0.0",

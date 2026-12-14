@@ -23,8 +23,8 @@ The owner page aggregates accepted individual matrices by geometric mean, recalc
 
 - Formal consistency ratio is calculated only after a matrix is complete.
 - Incomplete matrices receive live triad-based preliminary feedback. A warning appears when a completed three-item cycle differs from its implied relationship by more than a factor of 2; this warning is diagnostic and is not reported as a formal CR.
-- A respondent cannot continue while the completed matrix has CR greater than 0.10. The comparison producing the largest reduction in CR during one-pair sensitivity testing is highlighted for review.
-- Weights use row geometric means; CR uses Saaty's random indices: 0.90 (n=4), 1.12 (n=5), and 1.24 (n=6).
+- A respondent cannot continue while the completed matrix has CR greater than 0.10. Conflicting three-answer sets are explained using the actual recorded ratios; buttons focus each implicated comparison. A one-pair sensitivity pointer is an additional diagnostic, not proof of an erroneous response. No judgement is changed automatically.
+- Weights retain row geometric means; CR now uses the converged Perron eigenvalue and Saaty's random indices: 0.90 (n=4), 1.12 (n=5), and 1.24 (n=6).
 - Respondents select the more important item and an intensity from the 1–9 scale; reciprocal entries are generated automatically.
 - Eligibility requires at least two years of relevant experience, current or recent sector involvement, a decision-making or advisory role, adequate time, and no relevant project-level conflict.
 - All eligible respondents complete the dimension matrix. Within-dimension modules are assigned automatically according to their selected stakeholder group and domain expertise.
@@ -34,3 +34,11 @@ The owner page aggregates accepted individual matrices by geometric mean, recalc
 ## Data protection
 
 The site stores an unfinished draft in the respondent's browser. Submitted data is handled by Netlify Forms. Configure access, retention and deletion settings to match the approved research protocol and participant information sheet.
+
+## Audit release: 14 December 2026
+
+Respondent and owner calculations share `dist/consistency.js`. Owner aggregation recalculates CR from raw answers rather than trusting submitted CR, and de-duplicates retries with the same submission ID. Existing draft keys and legacy answer codes are retained. Only assigned answers are submitted. Partial choices survive draft reloads; clearing a choice updates the consistency feedback immediately. The CR method is recorded in JSON backups and the instrument version is `2026.12.14-v4`.
+
+Run `npm test` for calculation, conflict, eligibility, assigned-route, draft and submission regressions. `npm run build` rebuilds the existing identity bundle. The application itself is plain JavaScript in `dist`.
+
+See `docs/expert-readiness-audit.md` for release evidence and remaining research launch requirements.

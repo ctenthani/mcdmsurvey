@@ -229,3 +229,11 @@ footer { width: min(1400px, calc(100% - 2rem)); margin: 0 auto 2rem; color: var(
   #stepNav { grid-template-columns: repeat(3, minmax(0,1fr)); }
   .workspace-actions { position: sticky; bottom: 0; padding: .8rem 0; background: rgba(255,255,255,.96); }
 }
+
+.conflict-example {margin:1rem 0;padding:1rem;border:1px solid #bf7740;border-radius:10px;background:#fffaf1;overflow-wrap:anywhere;}
+.conflict-example h3 {margin-top:0;}
+.review-links {display:grid;gap:.5rem;}
+.review-problem {min-height:44px;white-space:normal;text-align:left;}
+.comparison-card {scroll-margin-top:1rem;}
+.comparison-card:focus {outline:3px solid var(--teal);outline-offset:4px;}
+@media(max-width:900px){.nav-label{display:inline;font-size:.78rem;}.nav-step{align-items:center;gap:.3rem;}.nav-index{flex-shrink:0;}}

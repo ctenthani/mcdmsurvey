@@ -1,6 +1,6 @@
 "use strict";
 
-const VERSION = "2026.09.21-v3";
+const VERSION = "2026.12.14-v4";
 const STORAGE_KEY = "malawi-solar-ahp-survey-v2";
 const CR_LIMIT = 0.10;
 const INTENSITIES = [
@@ -104,6 +104,8 @@ const blankState = () => ({
   consent: "",
   profile: {respondent_code:"", stakeholder_group:"", organisation:"", job_role:"", energy_experience:"", sector_involvement:"", decision_role:"", time_commitment:"", conflict_interest:"", ahp_familiarity:"", district:""},
   answers: {},
+  pendingAnswers: {},
+  submissionId: null,
   comments: "",
   submitted: false
 });
@@ -122,10 +124,12 @@ function loadState() {
 }
 
 function saveState() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   const el = document.getElementById("saveState");
-  el.textContent = "Draft saved on this device";
-  window.setTimeout(() => { el.textContent = "Responses save automatically"; }, 1300);
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    el.textContent = "Draft saved on this device";
+  } catch (_) { el.textContent = "Draft not saved: browser storage is unavailable. Keep this page open and download a backup before leaving."; }
+
 }
 
 function pairKey(blockId, i, j) { return `${blockId}_${i+1}_${j+1}`; }
@@ -171,44 +175,28 @@ function buildPartialMatrix(block) {
   return matrix;
 }
 
-function crForMatrix(matrix) {
-  const n=matrix.length;
-  const gm=matrix.map(row=>Math.pow(row.reduce((a,b)=>a*b,1),1/n));
-  const sum=gm.reduce((a,b)=>a+b,0);
-  const weights=gm.map(x=>x/sum);
-  const lambda=matrix.map((row,i)=>row.reduce((s,aij,j)=>s+aij*weights[j],0)/weights[i]);
-  const lambdaMax=lambda.reduce((a,b)=>a+b,0)/n;
-  const ci=(lambdaMax-n)/(n-1);
-  return {weights,lambdaMax,ci,cr:Math.max(0,ci/(RI[n]||1))};
-}
+function crForMatrix(matrix) { return window.AHPConsistency.matrixStats(matrix); }
 
 function analyseMatrix(block) {
   const n = block.items.length;
   const pairs = pairsFor(block);
   const answered = pairs.filter(p => numericAnswer(p.key) !== null).length;
   const matrix = buildPartialMatrix(block);
-  const triads = [];
-  for (let i=0;i<n;i++) for (let j=i+1;j<n;j++) for (let k=j+1;k<n;k++) {
-    if (matrix[i][j] && matrix[j][k] && matrix[i][k]) {
-      const implied = matrix[i][j] * matrix[j][k];
-      const observed = matrix[i][k];
-      const factor = Math.max(implied/observed, observed/implied);
-      triads.push({i,j,k,factor});
-    }
-  }
+  const triads = window.AHPConsistency.triads(matrix);
   const worstTriad = triads.sort((a,b)=>b.factor-a.factor)[0] || null;
-  if (answered < pairs.length) return {complete:false, answered, total:pairs.length, worstTriad, matrix};
+  if (answered < pairs.length) return {complete:false, answered, total:pairs.length, worstTriad, triads, matrix};
 
   const {weights,lambdaMax,ci,cr}=crForMatrix(matrix);
   const mismatches = pairs.map(p => {
     const observed = matrix[p.i][p.j];
-    const implied = weights[p.i]/weights[p.j];
+    const paths=matrix.map((row,k)=>k!==p.i&&k!==p.j?Math.log(matrix[p.i][k]*matrix[k][p.j]):null).filter(v=>v!==null);
+    const implied = Math.exp(paths.reduce((s,v)=>s+v,0)/paths.length);
     const revised=matrix.map(row=>[...row]);
     revised[p.i][p.j]=implied; revised[p.j][p.i]=1/implied;
     const revisedCr=crForMatrix(revised).cr;
     return {...p, factor:Math.max(observed/implied, implied/observed), revisedCr, crReduction:cr-revisedCr};
   }).sort((a,b)=>b.crReduction-a.crReduction || b.factor-a.factor);
-  return {complete:true, answered, total:pairs.length, matrix, weights, lambdaMax, ci, cr, worstPair:mismatches[0], worstTriad};
+  return {complete:true, answered, total:pairs.length, matrix, weights, lambdaMax, ci, cr, worstPair:mismatches[0], worstTriad, triads};
 }
 
 function blockPassed(block) {
@@ -348,27 +336,42 @@ function triadText(block, triad) {
   return `Preliminary warning: review the comparisons among ${names.join(", ")}. Their implied cycle differs by ${triad.factor.toFixed(2)}×. This is an early diagnostic, not the formal CR.`;
 }
 
+function comparisonPointer(block,i,j) {
+  const key=pairKey(block.id,Math.min(i,j),Math.max(i,j));
+  const number=pairsFor(block).findIndex(p=>p.key===key)+1;
+  return `<button class="review-problem" type="button" data-review-key="${key}">Review comparison ${number}: ${escapeHtml(block.items[Math.min(i,j)][1])} / ${escapeHtml(block.items[Math.max(i,j)][1])}</button>`;
+}
+function ratioDescription(block,i,j,value) {
+  const first=block.items[i][1],second=block.items[j][1];
+  if(Math.abs(value-1)<1e-9)return `${first} and ${second} are equally important`;
+  return value>1?`${first} is ${formatRatio(value)} times as important as ${second}`:`${second} is ${formatRatio(1/value)} times as important as ${first}`;
+}
+function formatRatio(value){ return Number(value.toFixed(2)).toString(); }
+function renderConflict(block,t,index) {
+  const numbered=(i,j)=>pairsFor(block).findIndex(p=>p.i===i&&p.j===j)+1;
+  return `<article class="conflict-example"><h3>${index===0?'Strongest conflict to review':'Another conflict to review'}</h3>
+    <ul><li>Comparison ${numbered(t.i,t.j)}: ${escapeHtml(ratioDescription(block,t.i,t.j,t.ab))}.</li>
+    <li>Comparison ${numbered(t.j,t.k)}: ${escapeHtml(ratioDescription(block,t.j,t.k,t.bc))}.</li>
+    <li>Comparison ${numbered(t.i,t.k)}: ${escapeHtml(ratioDescription(block,t.i,t.k,t.ac))}.</li></ul>
+    <p><strong>Why they conflict:</strong> the first two answers together imply that ${escapeHtml(ratioDescription(block,t.i,t.k,t.implied))}. Your third answer gives a different relationship: a ${formatRatio(t.factor)}-fold mismatch.</p>
+    <p>Review any of these three answers for a reversal, a misunderstood term or an unintended intensity. The calculation cannot establish which answer is wrong. Keep your considered expert judgement; no answer will be changed automatically.</p>
+    <div class="review-links">${comparisonPointer(block,t.i,t.j)}${comparisonPointer(block,t.j,t.k)}${comparisonPointer(block,t.i,t.k)}</div></article>`;
+}
 function renderFeedback(block, a) {
-  if (!a.complete) {
-    const warn=a.worstTriad && a.worstTriad.factor>2;
-    return `<section class="feedback-panel ${warn?'partial-warning':''}" aria-live="polite">
-      <div class="cr-value"><strong>—</strong><span>Formal CR pending</span></div>
-      <div class="feedback-copy"><h2>${a.total-a.answered} comparison${a.total-a.answered===1?'':'s'} still required</h2>
-        <p>Formal CR is not mathematically interpretable until this matrix is complete.</p>
-        <p class="diagnostic">${escapeHtml(triadText(block,a.worstTriad))}</p>
-      </div></section>`;
-  }
+  const conflicts=(a.triads||[]).filter(t=>t.factor>2).slice(0,3);
+  if (!a.complete) return `<section class="feedback-panel ${conflicts.length?'partial-warning':''}" aria-live="polite">
+    <div class="cr-value"><strong>—</strong><span>Formal CR pending</span></div>
+    <div class="feedback-copy"><h2>${a.total-a.answered} comparison${a.total-a.answered===1?'':'s'} still required</h2>
+    <p>Complete every comparison before the formal consistency ratio can be calculated. Three-answer checks below are preliminary; they are not the formal CR.</p>
+    ${conflicts.map((t,i)=>renderConflict(block,t,i)).join('')||`<p>${escapeHtml(triadText(block,a.worstTriad))}</p>`}</div></section>`;
   const pass=a.cr<=CR_LIMIT;
-  const pair=a.worstPair;
-  const pairName=`${block.items[pair.i][1]} versus ${block.items[pair.j][1]}`;
-  return `<section class="feedback-panel ${pass?'pass':'fail'}" aria-live="assertive">
-    <div class="cr-value"><strong>${a.cr.toFixed(3)}</strong><span>Consistency ratio</span></div>
-    <div class="feedback-copy"><h2>${pass?'Consistency check passed':'Consistency check not passed'}</h2>
-      <p>${pass?'CR is within the acceptable maximum of 0.10. You may continue.':'CR exceeds 0.10, meaning that some priorities conflict with the pattern of the complete set.'}</p>
-      <p class="diagnostic">Largest mismatch: ${escapeHtml(pairName)} (${pair.factor.toFixed(2)}× from the ratio implied by the other judgements).</p>
-      ${pass?'':`<p>Re-read that comparison and comparisons involving the same two items. Look for an accidental reversal, an extreme value chosen in error, or a cycle such as A &gt; B, B &gt; C and C &gt; A. Revise only where the new answer better represents your judgement.</p><button class="review-problem" type="button" data-review-problem>Review highlighted comparison</button>`}
-      ${renderWeights(block,a.weights)}
-    </div></section>`;
+  return `<section class="feedback-panel ${pass?'pass':'fail'}" aria-live="polite">
+    <div class="cr-value"><strong>${a.cr.toFixed(Math.abs(a.cr-CR_LIMIT)<0.00005?6:4)}</strong><span>Consistency ratio</span></div>
+    <div class="feedback-copy"><h2>${pass?'Consistency check passed':'Please review the conflicting answers'}</h2>
+    <p>${pass?'CR is within the study maximum of 0.10. You may continue.':'The pattern across this section gives CR above 0.10. The examples below explain which answers conflict and link to each one.'}</p>
+    ${pass?'':conflicts.map((t,i)=>renderConflict(block,t,i)).join('')}
+    ${!pass&&a.worstPair?`<p>Also worth reviewing: the comparison most sensitive in a one-pair diagnostic. This is a pointer, not proof of a wrong answer.</p>${comparisonPointer(block,a.worstPair.i,a.worstPair.j)}`:''}
+    <details><summary>View current calculated priorities</summary>${renderWeights(block,a.weights)}</details></div></section>`;
 }
 
 function renderWeights(block, weights) {
@@ -380,8 +383,8 @@ function renderWeights(block, weights) {
 function renderBlock(block, index) {
   const pairs=pairsFor(block);
   const a=analyseMatrix(block);
-  return `<div class="workspace-header"><p class="section-kicker">Section ${index+1} of ${BLOCKS.length}</p><h1>${escapeHtml(block.title)}</h1><p class="lead">${escapeHtml(block.intro)}</p></div>
-    <div class="matrix-topline"><p><strong>Remember:</strong> A is named first. Select a reciprocal value when A is less important than B.</p><span class="counter">${a.answered} / ${a.total} answered</span></div>
+  return `<div class="workspace-header"><p class="section-kicker">Section ${applicableBlocks().findIndex(b=>b.id===block.id)+1} of ${applicableBlocks().length}</p><h1>${escapeHtml(block.title)}</h1><p class="lead">${escapeHtml(block.intro)}</p></div>
+    <div class="matrix-topline"><p><strong>Remember:</strong> Select A, B or equal importance, then the intensity. The reciprocal is calculated for you.</p><span class="counter">${a.answered} / ${a.total} answered</span></div>
     ${renderFeedback(block,a)}
     <div class="comparison-list">${pairs.map((p,k)=>renderComparison(block,p,k,a)).join('')}</div>
     ${validationMessage?`<p class="validation-summary" role="alert">${escapeHtml(validationMessage)}</p>`:""}`;
@@ -401,18 +404,19 @@ function termHelp(item,side) {
 }
 
 function renderComparison(block,p,k,analysis) {
-  const itemA=block.items[p.i], itemB=block.items[p.j], selected=state.answers[p.key]||"", decoded=decodeAnswer(selected);
-  const problem=analysis.complete && analysis.cr>CR_LIMIT && analysis.worstPair?.key===p.key;
+  const itemA=block.items[p.i], itemB=block.items[p.j], selected=state.answers[p.key]||"", decoded=state.pendingAnswers?.[p.key]||decodeAnswer(selected);
+  const related=(analysis.triads||[]).filter(t=>t.factor>2).slice(0,3).some(t=>[pairKey(block.id,t.i,t.j),pairKey(block.id,t.j,t.k),pairKey(block.id,t.i,t.k)].includes(p.key));
+  const problem=(!analysis.complete||analysis.cr>CR_LIMIT)&&(related||analysis.worstPair?.key===p.key);
   const missing=!selected;
-  return `<article class="comparison-card ${problem?'inconsistent':''} ${missing?'missing-response':''}" ${problem?'id="problem-comparison"':''}>
-    <div class="comparison-heading"><span class="comparison-number">Comparison ${k+1}</span>${problem?'<span class="problem-badge">Largest CR sensitivity</span>':missing?'<span class="missing-badge">Response required</span>':''}</div>
+  return `<article class="comparison-card ${problem?'inconsistent':''} ${missing?'missing-response':''}" id="comparison-${p.key}" tabindex="-1">
+    <div class="comparison-heading"><span class="comparison-number">Comparison ${k+1}</span>${problem?'<span class="problem-badge">Review this answer with the linked comparisons</span>':missing?'<span class="missing-badge">Response required</span>':''}</div>
     <p class="comparison-question">Which criterion is more important for this assessment, and by what intensity?</p>
     <div class="term-row">${termHelp(itemA,"A")}${termHelp(itemB,"B")}</div>
     <div class="judgement-controls">
       <label>More important criterion<select data-direction="${p.key}" aria-label="More important criterion for comparison ${k+1}">
         <option value="">Select A, B or equal</option><option value="a" ${decoded.direction==='a'?'selected':''}>A — ${escapeHtml(itemA[1])}</option><option value="equal" ${decoded.direction==='equal'?'selected':''}>1 — Equal importance</option><option value="b" ${decoded.direction==='b'?'selected':''}>B — ${escapeHtml(itemB[1])}</option>
       </select></label>
-      <label>Intensity on the 1–9 scale<select data-intensity="${p.key}" ${decoded.direction==='equal'?'disabled':''} aria-label="Importance intensity for comparison ${k+1}">
+      <label>Intensity on the 1–9 scale<select data-intensity="${p.key}" ${!decoded.direction||decoded.direction==='equal'?'disabled':''} aria-label="Importance intensity for comparison ${k+1}">
         <option value="">${decoded.direction==='equal'?'1 — Equal importance':'Select intensity'}</option>${INTENSITIES.map(([v,l])=>`<option value="${v}" ${String(v)===decoded.intensity?'selected':''}>${v} — ${escapeHtml(l)}</option>`).join('')}
       </select></label>
     </div>
@@ -422,7 +426,7 @@ function renderComparison(block,p,k,analysis) {
 
 function renderSubmit() {
   const assigned=applicableBlocks(), allPass=assigned.every(blockPassed);
-  return `<div class="workspace-header"><p class="section-kicker">Final review</p><h1>Review and submit your judgements</h1><p class="lead">All seven matrices must be complete and have CR ≤ 0.10. Passing the test indicates coherence; it does not make a judgement objectively correct.</p></div>
+  return `<div class="workspace-header"><p class="section-kicker">Final review</p><h1>Review and submit your judgements</h1><p class="lead">All ${assigned.length} assigned matrices must be complete and have CR ≤ 0.10. Passing the test indicates coherence; it does not make a judgement objectively correct.</p></div>
     <div class="submission-card ${allPass?'success':''}"><h2>${allPass?'All consistency checks passed':'Some sections still require attention'}</h2>
       ${assigned.map(b=>{const a=analyseMatrix(b);return `<p><strong>${escapeHtml(b.short)}:</strong> ${a.complete?`CR = ${a.cr.toFixed(3)} ${a.cr<=CR_LIMIT?'✓':'— revise'}`:`${a.answered}/${a.total} answered`}</p>`}).join('')}
     </div>
@@ -446,14 +450,17 @@ function render() {
 
 function wireScreen() {
   if (state.step===0) {
-    screen.querySelectorAll("input,select").forEach(el=>el.addEventListener("change",()=>{
+    screen.querySelectorAll('input[type="radio"],select').forEach(el=>el.addEventListener("change",()=>{
       collectVisibleFields(); saveState(); validationMessage=""; render();
     }));
-    screen.querySelectorAll('input[type="text"]').forEach(el=>el.addEventListener("input",()=>{state.profile[el.name]=el.value;saveState();}));
+    screen.querySelectorAll('input[type="text"]').forEach(el=>el.addEventListener("input",()=>{state.profile[el.name]=el.value;saveState();renderNav();}));
   } else if (state.step<=BLOCKS.length) {
     screen.querySelectorAll("[data-direction]").forEach(el=>el.addEventListener("change",()=>updateJudgement(el.dataset.direction,"direction",el.value)));
     screen.querySelectorAll("[data-intensity]").forEach(el=>el.addEventListener("change",()=>updateJudgement(el.dataset.intensity,"intensity",el.value)));
-    screen.querySelector("[data-review-problem]")?.addEventListener("click",()=>document.getElementById("problem-comparison")?.scrollIntoView({behavior:"smooth",block:"center"}));
+    screen.querySelectorAll("[data-review-key]").forEach(button=>button.addEventListener("click",()=>{
+      const target=document.getElementById('comparison-'+button.dataset.reviewKey);
+      target?.scrollIntoView({behavior:"smooth",block:"center"});target?.focus({preventScroll:true});
+    }));
   } else {
     document.getElementById("comments")?.addEventListener("input",e=>{state.comments=e.target.value;saveState();});
     document.getElementById("downloadBackup")?.addEventListener("click",e=>{e.preventDefault();downloadBackup();});
@@ -470,14 +477,17 @@ function updateJudgement(key,part,value) {
   };
   if (part==="direction" && value==="equal") current.intensity="1";
   if (part==="direction" && value!=="equal" && current.intensity==="1") current.intensity="";
+  state.pendingAnswers ||= {};
   if (!current.direction || (current.direction!=="equal" && !current.intensity)) {
-    delete state.answers[key];
-    if (intensityControl) intensityControl.disabled=!current.direction || current.direction==="equal";
-    saveState();
-    return;
+    delete state.answers[key];state.pendingAnswers[key]=current;
+  } else {
+    state.answers[key]=current.direction==="equal"?"eq":`${current.direction}${current.intensity}`;
+    delete state.pendingAnswers[key];
   }
-  state.answers[key]=current.direction==="equal"?"eq":`${current.direction}${current.intensity}`;
   validationMessage=""; saveState(); render();
+  const selector=part==='direction'&&current.direction&&current.direction!=='equal'&&!current.intensity?'[data-intensity="'+key+'"]':'[data-'+part+'="'+key+'"]';
+  screen.querySelector(selector)?.focus({preventScroll:true});
+
 }
 
 function collectVisibleFields() {
@@ -513,7 +523,7 @@ function researchRecord() {
     const a=analyseMatrix(block);
     analyses[block.id]={cr:a.complete?a.cr:null, lambdaMax:a.complete?a.lambdaMax:null, ci:a.complete?a.ci:null, weights:a.complete?Object.fromEntries(block.items.map((item,i)=>[item[0],a.weights[i]])):null};
   }
-  return {instrumentVersion:VERSION, startedAt:state.startedAt, submittedAt:new Date().toISOString(), profile:state.profile, assignedModules:applicableBlocks().map(b=>b.id), answers:state.answers, analyses, comments:state.comments};
+  return {instrumentVersion:VERSION, startedAt:state.startedAt, submittedAt:new Date().toISOString(), profile:state.profile, consistencyMethod:"Perron eigenvalue CR; row-geometric-mean weights", assignedModules:applicableBlocks().map(b=>b.id), answers:Object.fromEntries(applicableBlocks().flatMap(b=>pairsFor(b)).filter(p=>numericAnswer(p.key)!==null).map(p=>[p.key,state.answers[p.key]])), consent:state.consent, submissionId:state.submissionId, analyses, comments:state.comments};
 }
 
 function startNewResponse() {
@@ -532,10 +542,12 @@ function downloadBackup() {
 }
 
 async function submitSurvey() {
+  if (!introValid()) {validationMessage="Complete consent, eligibility and the required profile fields before submitting.";render();return;}
   if (!applicableBlocks().every(blockPassed)) {validationMessage="Return to any assigned section without a passed consistency check before submitting.";render();return;}
   nextButton.disabled=true;nextButton.textContent="Submitting…";
   const record=researchRecord();
-  const submissionId=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():`${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const submissionId=state.submissionId||((window.crypto&&crypto.randomUUID)?crypto.randomUUID():`${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  state.submissionId=submissionId;saveState();
   const payload={
     "form-name":"ahp-survey", consent:state.consent, ...state.profile, comments:state.comments,
     assigned_modules:record.assignedModules.join(","),
@@ -559,7 +571,7 @@ async function submitSurvey() {
     if (!response.ok) {const detail=await response.text().catch(()=>"");throw new Error(`Netlify returned ${response.status}${detail?`: ${detail.slice(0,120)}`:""}`);}
     state.submitted=true;saveState();validationMessage="";render();window.scrollTo({top:0,behavior:"smooth"});
   } catch (error) {
-    validationMessage=`The response could not be submitted (${error.message}). Confirm that the form “ahp-survey” appears in Netlify Forms and that the current package was redeployed after Forms detection was enabled. You may download the response record as a backup.`;
+    validationMessage=`The response could not be submitted (${error.message}). Your answers are still on this page. Check your connection and retry, or download the response record as a backup and contact the research team.`;
     nextButton.disabled=false;nextButton.textContent="Submit response";render();
   }
 }
