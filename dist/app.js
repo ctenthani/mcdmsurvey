@@ -106,6 +106,7 @@ const blankState = () => ({
   answers: {},
   pendingAnswers: {},
   submissionId: null,
+  respondentRequestId: null,
   comments: "",
   submitted: false
 });
@@ -121,6 +122,30 @@ function loadState() {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
     return saved && saved.profile && saved.answers ? {...blankState(), ...saved} : blankState();
   } catch (_) { return blankState(); }
+}
+
+let codeRequest=null,codeDraft=null;
+async function ensureRespondentCode(){
+  if(state.profile.respondent_code?.trim())return state.profile.respondent_code;
+  if(codeRequest&&codeDraft===state)return codeRequest;
+  const draft=state;
+  if(!draft.respondentRequestId){draft.respondentRequestId=crypto.randomUUID();saveState();}
+  codeDraft=draft;
+  const task=(async()=>{
+    const response=await fetch('/.netlify/functions/respondent-code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId:draft.respondentRequestId})});
+    const data=await response.json();
+    if(!response.ok||!/^MWPV-\d{6,9}$/.test(data.code||''))throw Error(data.error||'Could not generate a respondent code. Please retry.');
+    if(state!==draft)return null;
+    draft.profile.respondent_code=data.code;saveState();
+    const field=document.getElementById("respondent_code");if(field)field.value=data.code;
+    renderNav();return data.code;
+  })();
+  codeRequest=task;
+  try{return await task;}finally{if(codeRequest===task){codeRequest=null;codeDraft=null;}}
+}
+function showCodeError(error){
+  validationMessage='Your automatic respondent code is not ready. '+error.message;
+  render();
 }
 
 function saveState() {
@@ -289,6 +314,7 @@ function renderIntro() {
     <label class="consent-option"><input type="radio" name="consent" value="yes" ${state.consent==='yes'?'checked':''}> <span>I have read the information and consent to participate.</span></label>
     <label class="consent-option"><input type="radio" name="consent" value="no" ${state.consent==='no'?'checked':''}> <span>I do not consent.</span></label>
   </div>
+  ${validationMessage?`<p class="validation-summary" role="alert">${escapeHtml(validationMessage)}</p>`:""}
   ${state.consent==='no'?'<p class="validation-summary">You have chosen not to participate. Close the page or change the selection if this was accidental.</p>':''}
   <div class="eligibility-panel">
     <p class="section-kicker">Eligibility screening</p>
@@ -304,7 +330,7 @@ function renderIntro() {
     ${eligibilityNotice()}
   </div>
   <div class="field-grid" style="margin-top:1.4rem">
-    ${field("respondent_code","Respondent code",p.respondent_code,"Use the code assigned by the research team; do not enter your name.",true)}
+    <div class="field"><label for="respondent_code">Your respondent code</label><input id="respondent_code" name="respondent_code" type="text" value="${escapeAttr(p.respondent_code)}" readonly aria-describedby="respondentCodeHint" placeholder="Generating automatically…"><span class="hint" id="respondentCodeHint">Assigned automatically. Keep this code for your records; no name or research-team assignment is needed.</span></div>
     ${selectField("stakeholder_group","Stakeholder group",p.stakeholder_group,[["","Select one"],["government","Government or regulatory body"],["academia","Academic or research institution"],["ngo","NGO or development partner"],["private","Private-sector actor"],["community","Community representative"]],true)}
     ${field("organisation","Organisation or institution",p.organisation,"Optional; leave blank if disclosure could identify you.",false)}
     ${field("job_role","Professional role or area of responsibility",p.job_role,"Do not enter a personal name.",true)}
@@ -453,7 +479,7 @@ function wireScreen() {
     screen.querySelectorAll('input[type="radio"],select').forEach(el=>el.addEventListener("change",()=>{
       collectVisibleFields(); saveState(); validationMessage=""; render();
     }));
-    screen.querySelectorAll('input[type="text"]').forEach(el=>el.addEventListener("input",()=>{state.profile[el.name]=el.value;saveState();renderNav();}));
+    screen.querySelectorAll('input[type="text"]:not([readonly])').forEach(el=>el.addEventListener("input",()=>{state.profile[el.name]=el.value;saveState();renderNav();}));
   } else if (state.step<=BLOCKS.length) {
     screen.querySelectorAll("[data-direction]").forEach(el=>el.addEventListener("change",()=>updateJudgement(el.dataset.direction,"direction",el.value)));
     screen.querySelectorAll("[data-intensity]").forEach(el=>el.addEventListener("change",()=>updateJudgement(el.dataset.intensity,"intensity",el.value)));
@@ -494,7 +520,7 @@ function collectVisibleFields() {
   if (state.step===0) {
     const consent=screen.querySelector('input[name="consent"]:checked');
     state.consent=consent?.value||state.consent;
-    Object.keys(state.profile).forEach(k=>{const el=document.getElementById(k);if(el)state.profile[k]=el.value;});
+    Object.keys(state.profile).forEach(k=>{const el=document.getElementById(k);if(el&&k!=="respondent_code")state.profile[k]=el.value;});
   }
   if (state.step===STEPS.length-1) { const c=document.getElementById("comments"); if(c) state.comments=c.value; }
 }
@@ -503,6 +529,7 @@ backButton.addEventListener("click",()=>{collectVisibleFields();const visible=vi
 nextButton.addEventListener("click",async()=>{
   collectVisibleFields();
   if (state.step===0) {
+    try{await ensureRespondentCode();}catch(error){showCodeError(error);return;}
     if (!introValid()) {validationMessage="Please provide consent and complete every required profile field before continuing.";render();return;}
   } else if (state.step<=BLOCKS.length) {
     const block=BLOCKS[state.step-1], a=analyseMatrix(block);
@@ -514,7 +541,7 @@ nextButton.addEventListener("click",async()=>{
 });
 
 document.getElementById("clearDraft").addEventListener("click",()=>{
-  if (window.confirm("Clear every response saved on this device? This cannot be undone.")) {localStorage.removeItem(STORAGE_KEY);state=blankState();validationMessage="";render();}
+  if (window.confirm("Clear every response saved on this device? This cannot be undone.")) {localStorage.removeItem(STORAGE_KEY);state=blankState();validationMessage="";render();ensureRespondentCode().catch(showCodeError);}
 });
 
 function researchRecord() {
@@ -532,6 +559,7 @@ function startNewResponse() {
   state=blankState();
   validationMessage="";
   render();
+  ensureRespondentCode().catch(showCodeError);
   window.scrollTo({top:0,behavior:"smooth"});
 }
 
@@ -542,6 +570,7 @@ function downloadBackup() {
 }
 
 async function submitSurvey() {
+  try{await ensureRespondentCode();}catch(error){showCodeError(error);return;}
   if (!introValid()) {validationMessage="Complete consent, eligibility and the required profile fields before submitting.";render();return;}
   if (!applicableBlocks().every(blockPassed)) {validationMessage="Return to any assigned section without a passed consistency check before submitting.";render();return;}
   nextButton.disabled=true;nextButton.textContent="Submitting…";
@@ -580,4 +609,6 @@ function safeFilename(v){return String(v).replace(/[^a-z0-9_-]+/gi,"_").slice(0,
 function escapeHtml(v){return String(v??"").replace(/[&<>'"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;",'"':"&quot;"}[c]));}
 function escapeAttr(v){return escapeHtml(v);}
 
+// Start respondent UI.
 render();
+ensureRespondentCode().catch(showCodeError);

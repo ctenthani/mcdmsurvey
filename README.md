@@ -42,3 +42,9 @@ Respondent and owner calculations share `dist/consistency.js`. Owner aggregation
 Run `npm test` for calculation, conflict, eligibility, assigned-route, draft and submission regressions. `npm run build` rebuilds the existing identity bundle. The application itself is plain JavaScript in `dist`.
 
 See `docs/expert-readiness-audit.md` for release evidence and remaining research launch requirements.
+
+## Automatic respondent numbering
+
+New drafts request a read-only serial code such as `MWPV-000001` from `/.netlify/functions/respondent-code`. A site-wide Netlify Blobs registry changes the counter and draft allocation atomically using ETags. Its strong-consistency store survives deployments. The request UUID is stored with the local draft, so reloading or retrying retrieves the same code. A new response receives a new number; abandoned drafts can leave gaps. The sequence is not the count of completed participants. Existing codes are preserved and clearing received survey forms does not reset or reuse numbers. No additional API credential is required for the native Netlify function.
+
+The regression suite also tests 32 simultaneous allocations, duplicate requests, retries, invalid requests and persistence.
