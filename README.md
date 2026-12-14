@@ -56,3 +56,9 @@ Respondents finish a section before seeing review requests. The page then focuse
 All guided changes retain the original and revised values, question key, timestamp and source in `revision_log_json` and JSON backups. Manual revisions are also logged. These fields allow researchers to distinguish assisted revisions in the analysis; a lower CR is not evidence that a substantive priority is objectively correct.
 
 `node scripts/preview.cjs` serves an isolated local preview with a mock respondent code and production submissions disabled.
+
+## Study introduction and MUBAS identity
+
+The questionnaire and public preview share `dist/study-information.js`, with the study purpose, participation instructions, voluntary participation and researcher contact. The user confirmed the researcher details as Chifundo Tenthani, MUBAS, ctenthani@mubas.ac.mw. The existing study topic is retained; no degree programme, supervisor or ethics approval is asserted. Staff-profile source: https://publications.mubas.ac.mw/researcher/ctenthani-at-mubasacmw.
+
+The MUBAS emblem is bundled at `dist/assets/mubas-logo.png`, copied unchanged from the user's `D:/Downloads/MUBAS LOGO.png`. It was visually checked against the university identity. The layout uses a blue, gold and white palette with accessible logo text. Researcher details are shown before consent, with answering help collapsed by default.

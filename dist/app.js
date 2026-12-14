@@ -292,11 +292,8 @@ function renderNav() {
 function renderIntro() {
   const p=state.profile;
   const estimate=COMPLETION_ESTIMATES[p.stakeholder_group];
-  return `<div class="workspace-header">
-    <p class="section-kicker">Before you begin</p>
-    <h1>Tell us which matters more</h1>
-    <p class="lead">This questionnaire estimates the relative importance of sustainability criteria for standalone solar photovoltaic projects in Malawi. Your estimated completion time will appear after you select your stakeholder group.</p>
-  </div>
+  return `${window.StudyInformation.introHtml}
+  <details class="start-help"><summary>How to answer — with an example</summary>
   <div class="instruction-grid">
     <article class="info-card"><h2>How to compare</h2><ul>
       <li>Judge long-term importance, not present performance or ease of measurement.</li>
@@ -309,6 +306,7 @@ function renderIntro() {
     <article class="info-card example-card"><h2>Worked example</h2><p>If Technical Performance is strongly more important than Environmental Appropriateness, choose Technical Performance, then “Strongly more important”. The survey records the comparison for you.</p></article>
     <article class="info-card"><h2>How to respond to a warning</h2><p>Use “This matches my view” if you agree with the suggestion. Otherwise choose your own answer or review another question. You do not need to know AHP or do any calculations.</p></article>
   </div>
+  </details>
   <div class="consent-box">
     <h2>Voluntary participation</h2>
     <p>Your responses will be analysed in aggregate. You may stop before submission. A draft is retained only in this browser until you submit or clear it.</p>

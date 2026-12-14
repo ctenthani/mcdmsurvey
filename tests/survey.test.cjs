@@ -3,7 +3,7 @@ const AHP=require('../dist/consistency');
 function survey(){
  const storage=new Map(),elements=new Map(),events={};
  const element=id=>{if(!elements.has(id))elements.set(id,{value:'',style:{},elements:{namedItem:()=>({})},addEventListener:(type,fn)=>events[id+':'+type]=fn,querySelector:()=>null,querySelectorAll:()=>[],focus(){}});return elements.get(id);};
- const context=vm.createContext({window:{AHPConsistency:AHP,scrollTo(){}},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},document:{getElementById:element},console,Date,Map,URLSearchParams});
+ const context=vm.createContext({window:{AHPConsistency:AHP,StudyInformation:require('../dist/study-information'),scrollTo(){}},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},document:{getElementById:element},console,Date,Map,URLSearchParams});
  vm.runInContext(fs.readFileSync('dist/app.js','utf8').split('// Start respondent UI.')[0],context);
  return{c:context,events,elements,storage,run:code=>vm.runInContext(code,context)};
 }

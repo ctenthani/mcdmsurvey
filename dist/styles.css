@@ -1,10 +1,10 @@
 :root {
-  --ink: #102d33;
-  --muted: #587077;
-  --deep: #092f38;
-  --teal: #087f77;
-  --teal-soft: #e5f4f1;
-  --gold: #d99a23;
+  --ink: #172d48;
+  --muted: #52657a;
+  --deep: #142b62;
+  --teal: #155da1;
+  --teal-soft: #eaf2fb;
+  --gold: #c4a239;
   --gold-soft: #fff4d8;
   --red: #b43b46;
   --red-soft: #fff0f1;
@@ -12,7 +12,7 @@
   --green-soft: #e9f7f1;
   --line: #d6e1e3;
   --paper: #ffffff;
-  --canvas: #f3f7f7;
+  --canvas: #f2f5fa;
   --shadow: 0 18px 50px rgba(9, 47, 56, .10);
 }
 
@@ -246,3 +246,23 @@ footer { width: min(1400px, calc(100% - 2rem)); margin: 0 auto 2rem; color: var(
 .guided-review .button {width:100%;white-space:normal;}
 .guided-review .text-button {display:block;margin:.75rem 0;}
 .calculation-details {margin-top:1rem;font-size:.9rem;}
+
+/* MUBAS identity: blue, gold and white; status colours remain semantic. */
+.site-header {border-bottom:4px solid var(--gold);}
+.brand-logo {width:76px;height:76px;object-fit:contain;background:white;border-radius:8px;padding:3px;flex:0 0 76px;}
+.brand-university {margin:.2rem 0 0;color:#e2eafb;font-size:.82rem;}
+.eyebrow {color:#f1d887;}
+.save-state {color:#e0eafb;}
+.study-introduction {margin-bottom:1.5rem;}
+.study-introduction h1 {font-size:clamp(1.65rem,3vw,2.2rem);line-height:1.2;margin:.5rem 0 1rem;}
+.study-introduction h2 {font-size:1.1rem;margin:1.25rem 0 .4rem;}
+.researcher-card {display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;padding:1rem 1.2rem;margin:1.2rem 0;border-left:5px solid var(--gold);border-radius:8px;background:var(--teal-soft);}
+.researcher-card div {display:grid;gap:.15rem;}
+.researcher-label {font-size:.72rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--deep);}
+.researcher-card a {color:#124b88;overflow-wrap:anywhere;}
+.study-participation {font-size:.92rem;color:var(--muted);}
+.start-help {margin:1.25rem 0;padding:1rem;border:1px solid var(--line);border-radius:10px;}
+.start-help>summary {font-weight:750;color:var(--deep);cursor:pointer;}
+.start-help .instruction-grid {margin-top:1rem;}
+.button.primary:hover {background:#104c86;}
+@media(max-width:680px){.site-header{flex-wrap:wrap;}.brand{align-items:center;}.brand-logo{width:60px;height:60px;flex-basis:60px;}.brand-university{font-size:.75rem;}.header-actions{width:100%;display:flex;justify-content:space-between;align-items:center;}.header-actions .save-state{max-width:unset;font-size:.78rem;}.researcher-card{padding:.9rem;}}

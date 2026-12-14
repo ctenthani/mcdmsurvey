@@ -29,3 +29,7 @@ The instrument needed changes before an expert pilot. The revised release provid
 ## Follow-up: simpler review for respondents without AHP knowledge
 
 Version `2026.12.14-v5` supersedes the three-conflict presentation described above. It presents one targeted question after a section is complete, brings it into view, and offers a concrete allowed-scale revision, an inline manual answer choice, and an option to keep the answer while reviewing another. Supporting comparisons and CR are behind optional disclosures. Suggested values are selected for reducing full-matrix CR, and require explicit respondent acceptance. Original/revised values and the source of each revision are retained in the response and backup. The protocol threshold remains unchanged. Browser testing confirmed exact-field updates and persistence after reload; no research response was submitted during testing.
+
+## Follow-up: introduction and MUBAS branding
+
+The study purpose, participation tasks, approximate duration, voluntary participation and confirmed researcher name, institution and contact now appear before consent. MUBAS branding has been added to the questionnaire and related pages. The previous missing-contact finding is addressed. The retention policy, applicable research approval information and live pilot receipt/export checks still require the research team's confirmation; these were not invented.
