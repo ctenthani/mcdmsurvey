@@ -567,8 +567,9 @@ function updateJudgement(key,part,value) {
   reviewOffset=0;validationMessage=""; saveState(); render();
   const block=BLOCKS[state.step-1],checked=block?analyseMatrix(block):null;
   if(checked?.complete&&checked.cr>CR_LIMIT){focusConsistencyReview();return;}
-  const selector=part==='direction'&&current.direction&&current.direction!=='equal'&&!current.intensity?'[data-intensity="'+key+'"]':'[data-'+part+'="'+key+'"]';
-  screen.querySelector(selector)?.focus({preventScroll:true});
+  // Focusing a replacement native select can reopen its picker on mobile.
+  // Keep focus on the comparison instead; respondents open each picker themselves.
+  document.getElementById('comparison-'+key)?.focus({preventScroll:true});
 
 }
 
