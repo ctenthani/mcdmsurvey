@@ -2,6 +2,9 @@
 const RI={3:.58,4:.90,5:1.12,6:1.24};
 let lastResults=null;
 let refreshing=false;
+let deletingSelected=false;
+let liveResponses=[];
+const selectedResponses=new Set();
 let graphicMode="unweighted";
 
 document.getElementById("csvFile").addEventListener("change",async e=>{
@@ -24,7 +27,7 @@ loadLiveSubmissions();
 setInterval(loadLiveSubmissions,15000);
 
 async function loadLiveSubmissions(){
-  if(refreshing)return;
+  if(refreshing||deletingSelected)return;
   refreshing=true;
   const button=document.getElementById("refreshLive");
   button.disabled=true;
@@ -32,6 +35,8 @@ async function loadLiveSubmissions(){
     const response=await fetch("/.netlify/functions/survey-submissions",{credentials:"same-origin",headers:{Accept:"application/json"}});
     const payload=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(payload.setup||payload.detail||payload.error||`Live feed returned ${response.status}.`);
+    liveResponses=payload.submissions||[];
+    renderResponseDirectory();
     const rows=(payload.submissions||[]).map(item=>({...item.data,__submission_id:item.id,__created_at:item.created_at}));
     const updated=new Date(payload.retrievedAt||Date.now());
     document.getElementById("liveDetail").textContent=`Last checked ${updated.toLocaleTimeString()} · refreshes every 15 seconds`;
@@ -79,6 +84,36 @@ async function clearAllSubmissions(){
     clearConfirmation.disabled=false;
     clearSubmissions.disabled=clearConfirmation.value!=="CLEAR ALL DATA";
   }
+}
+
+
+function updateSelectionCount(){
+  const button=document.getElementById('deleteSelected');
+  button.textContent='Delete selected ('+selectedResponses.size+')';
+  button.disabled=deletingSelected||!selectedResponses.size||selectedResponses.size>100;
+}
+function renderResponseDirectory(){
+  const available=new Set(liveResponses.map(r=>r.id));
+  for(const id of selectedResponses)if(!available.has(id))selectedResponses.delete(id);
+  const directory=document.getElementById('responseDirectory');
+  directory.innerHTML=liveResponses.length?'<table class="coverage-table"><thead><tr><th>Select</th><th>Respondent</th><th>Submitted</th><th>Stakeholder</th><th>Organisation</th></tr></thead><tbody>'+liveResponses.map(r=>'<tr><td><input type="checkbox" data-response-id="'+escapeHtml(r.id)+'" aria-label="Select response '+escapeHtml(r.data.respondent_code||r.id)+'" '+(selectedResponses.has(r.id)?'checked':'')+'></td><td>'+escapeHtml(r.data.respondent_code||'Not supplied')+'</td><td>'+escapeHtml(new Date(r.created_at).toLocaleString())+'</td><td>'+escapeHtml(r.data.stakeholder_group||'Not supplied')+'</td><td>'+escapeHtml(r.data.organisation||'Not supplied')+'</td></tr>').join('')+'</tbody></table>':'<p>No live responses to select.</p>';
+  directory.querySelectorAll('[data-response-id]').forEach(input=>input.addEventListener('change',()=>{if(input.checked)selectedResponses.add(input.dataset.responseId);else selectedResponses.delete(input.dataset.responseId);updateSelectionCount();}));
+  updateSelectionCount();
+}
+async function deleteSelectedResponses(){
+  if(deletingSelected||refreshing||!selectedResponses.size||selectedResponses.size>100)return;
+  const ids=[...selectedResponses],codes=liveResponses.filter(r=>selectedResponses.has(r.id)).map(r=>r.data.respondent_code||r.id);
+  if(!window.confirm('Permanently delete '+ids.length+' selected response(s)?\n'+codes.join(', ')+'\nThis cannot be undone. Other responses will be kept.'))return;
+  deletingSelected=true;updateSelectionCount();
+  const status=document.getElementById('selectionStatus');status.textContent='Deleting selected responses…';
+  try{
+    const response=await fetch('/.netlify/functions/survey-submissions',{method:'DELETE',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({ids,confirmation:'DELETE SELECTED '+ids.length})});
+    const payload=await response.json();
+    if(!response.ok)throw new Error(payload.error||'Deletion failed.');
+    selectedResponses.clear();localStorage.removeItem('ahpAggregatedFramework');
+    status.textContent=payload.deleted+' selected response(s) deleted.';
+  }catch(error){status.textContent=error.message;}
+  finally{deletingSelected=false;await loadLiveSubmissions();updateSelectionCount();}
 }
 
 function parseCSV(text){

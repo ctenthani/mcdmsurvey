@@ -83,6 +83,22 @@ exports.handler = async function handler(event, context) {
     if (event.httpMethod === "DELETE") {
       let body = {};
       try { body = JSON.parse(event.body || "{}"); } catch (_) { return response(400, { error: "Invalid confirmation request." }); }
+      if (body.ids !== undefined) {
+        if (!Array.isArray(body.ids) || !body.ids.length || body.ids.length > 100 || body.ids.some(id => typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(id))) return response(400, { error: "Select between 1 and 100 valid responses." });
+        const ids = [...new Set(body.ids)];
+        if (body.confirmation !== 'DELETE SELECTED ' + ids.length) return response(400, { error: "Selected response confirmation does not match." });
+        // Validate every target against this site's survey before deleting any record.
+        for (const id of ids) {
+          const item = await apiFetch('/submissions/' + encodeURIComponent(id), token);
+          if (String(item.form_id) !== String(form.id)) return response(403, { error: "A selected response does not belong to this survey." });
+        }
+        const deletedIds = [];
+        for (const id of ids) {
+          try { await apiFetch('/submissions/' + encodeURIComponent(id), token, { method: 'DELETE' }); deletedIds.push(id); }
+          catch (_) { return response(502, { error: "Some selected responses could not be deleted. Refresh before retrying.", deletedIds }); }
+        }
+        return response(200, { deleted: deletedIds.length, deletedIds });
+      }
       if (body.confirmation !== "CLEAR ALL DATA") {
         return response(400, { error: "Type CLEAR ALL DATA to confirm permanent deletion." });
       }
