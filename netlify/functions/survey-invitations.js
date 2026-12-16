@@ -11,8 +11,8 @@ async function feed(event,context){
 exports.handler=async(event,context)=>{
  if(!await ownerUser(event,context))return reply(403,{error:'Owner access is required.'});
  if(!['GET','POST'].includes(event.httpMethod))return reply(405,{error:'Method not allowed.'});
- const sender=process.env.SURVEY_EMAIL_FROM||'';
- const emailReady=!!process.env.RESEND_API_KEY&&/^(?:[^<>]+<)?ctenthani@mubas\.ac\.mw>?$/i.test(sender.trim());
+ const sender='MUBAS Solar PV Study <research@nsanja.app>';
+ const emailReady=!!process.env.RESEND_API_KEY;
  try{
   // Explicit server credentials use the authoritative Blobs API. The legacy
   // connectLambda helper omits the uncached URL required for strong reads.
@@ -33,7 +33,7 @@ exports.handler=async(event,context)=>{
   if(current.status==='Responded')return reply(409,{error:'This expert has responded. No further invitation or reminder will be sent.'});
   if(current.status==='Response status unavailable')return reply(503,{error:'Response status could not be checked. Retry later before sending.'});
   const email=invites.message(row,body.kind==='reminder');
-  if(body.action==='send'&&!emailReady)return reply(503,{error:'Automatic MUBAS email sending is not configured. Use Open email to send from your MUBAS account.'});
+  if(body.action==='send'&&!emailReady)return reply(503,{error:'Email sending is not connected yet. Ask the owner to configure the sending key.'});
   const now=Date.now(),attempt=require('node:crypto').randomUUID();
   if(body.action==='send'){
    await invites.mutate(store,data=>{
@@ -43,7 +43,7 @@ exports.handler=async(event,context)=>{
    });
    const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+process.env.RESEND_API_KEY,'Content-Type':'application/json','Idempotency-Key':'survey-'+row.id+'-'+body.kind+'-'+new Date().toISOString().slice(0,10)},body:JSON.stringify({from:sender,to:[row.email],reply_to:'ctenthani@mubas.ac.mw',subject:email.subject,text:email.text,html:email.html})});
    const result=await response.json();
-   if(!response.ok){await invites.mutate(store,data=>{if(data.rows[row.id].attempt===attempt)data.rows[row.id].sendingUntil=0;});return reply(502,{error:'The email provider did not accept this message. Verify the MUBAS sending domain and email configuration.'});}
+   if(!response.ok){await invites.mutate(store,data=>{if(data.rows[row.id].attempt===attempt)data.rows[row.id].sendingUntil=0;});return reply(502,{error:'The email provider did not accept this message. Verify the nsanja.app sending key and domain configuration.'});}
    await invites.mutate(store,data=>{const live=data.rows[row.id];live.sendingUntil=0;live.history.push({kind:'sent',purpose:body.kind,at:new Date().toISOString(),providerId:result.id});});
    return reply(200,{message:'Email accepted by the sending provider. Inbox delivery is not yet confirmed.'});
   }
