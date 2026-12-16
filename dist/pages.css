@@ -293,3 +293,5 @@
   .interpretation dl { grid-template-columns: 1fr; }
   .interpretation dd { margin-bottom: .5rem; }
 }
+
+.invite-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:1rem;margin:1rem 0}.invite-fields label,#invitationEmail label{display:grid;gap:.35rem}#invitationPanel{margin-bottom:1.25rem}#invitationPanel .graphic-actions{margin-top:1rem}#invitationPanel td .button{display:block;margin:.3rem 0;font-size:.85rem;padding:.5rem}#invitationEmail{width:min(700px,90vw);max-height:85vh;overflow:auto;border:1px solid #ccd7de;border-radius:12px;padding:1.3rem}#invitationEmail::backdrop{background:#092f3866}#invitationEmail textarea{width:100%;margin-top:.5rem}#invitationEmail .button{margin:.4rem}

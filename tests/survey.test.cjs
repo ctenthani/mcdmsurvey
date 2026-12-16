@@ -1,9 +1,9 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const AHP=require('../dist/consistency');
-function survey(){
+function survey(hash=""){
  const storage=new Map(),elements=new Map(),events={};
  const element=id=>{if(!elements.has(id))elements.set(id,{value:'',style:{},elements:{namedItem:()=>({})},addEventListener:(type,fn)=>events[id+':'+type]=fn,querySelector:()=>null,querySelectorAll:()=>[],focus(){}});return elements.get(id);};
- const context=vm.createContext({window:{AHPConsistency:AHP,StudyInformation:require('../dist/study-information'),scrollTo(){}},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},document:{getElementById:element},console,Date,Map,URLSearchParams});
+ const context=vm.createContext({window:{location:{hash},AHPConsistency:AHP,StudyInformation:require('../dist/study-information'),scrollTo(){}},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},document:{getElementById:element},console,Date,Map,URLSearchParams});
  vm.runInContext(fs.readFileSync('dist/app.js','utf8').split('// Start respondent UI.')[0],context);
  return{c:context,events,elements,storage,run:code=>vm.runInContext(code,context)};
 }
@@ -34,3 +34,5 @@ test('accepting guidance changes only the explicitly selected answer and records
 test('review can move to another answer without changing judgements and rejects invalid revisions',()=>{const s=survey();eligible(s);equal(s);s.run('state.step=1;state.answers.dim_1_2="a9";state.answers.dim_2_3="a9";state.answers.dim_1_3="b9"');const before=s.run('JSON.stringify(state.answers)'),first=s.run('renderFeedback(BLOCKS[0],analyseMatrix(BLOCKS[0]))');s.run('reviewOffset=1');const next=s.run('renderFeedback(BLOCKS[0],analyseMatrix(BLOCKS[0]))');assert.notEqual(first,next);assert.equal(s.run('JSON.stringify(state.answers)'),before);s.c.reviseAnswer('dim_1_2','a99','invalid');s.c.reviseAnswer('tech_1_2','a3','invalid section');assert.equal(s.run('JSON.stringify(state.answers)'),before);});
 
 test('recording intensity focuses the comparison rather than reopening a native picker',()=>{const s=survey();eligible(s);s.run('state.step=1;state.answers.dim_1_2="a3"');let pickerFocus=0,cardFocus=0;s.elements.get('screen').querySelector=selector=>selector.startsWith('[data-direction=')||selector.startsWith('[data-intensity=')?({value:'a',focus(){pickerFocus++;}}):null;s.c.document.getElementById('comparison-dim_1_2').focus=()=>cardFocus++;s.c.updateJudgement('dim_1_2','intensity','5');assert.equal(s.run('state.answers.dim_1_2'),'a5');assert.equal(pickerFocus,0);assert.equal(cardFocus,1);});
+
+test('personal invitation keeps its draft separate and obtains the invited expert code',async()=>{const token=require('node:crypto').randomUUID(),s=survey('#invite='+token);assert(s.run('STORAGE_KEY').endsWith(':invite:'+token));s.c.crypto=require('node:crypto');let body;s.c.fetch=async(url,options)=>{body=JSON.parse(options.body);return{ok:true,json:async()=>({code:'MWPV-000456'})};};await s.c.ensureRespondentCode();assert.equal(body.invitationToken,token);assert.equal(s.run('state.profile.respondent_code'),'MWPV-000456');assert(s.storage.has('malawi-solar-ahp-survey-v2:invite:'+token));});

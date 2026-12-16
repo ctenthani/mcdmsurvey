@@ -1,7 +1,8 @@
 "use strict";
 
 const VERSION = "2026.12.14-v5";
-const STORAGE_KEY = "malawi-solar-ahp-survey-v2";
+const INVITATION_TOKEN = new URLSearchParams((window.location?.hash||'').replace(/^#/, '')).get('invite')||'';
+const STORAGE_KEY = "malawi-solar-ahp-survey-v2"+(INVITATION_TOKEN?':invite:'+INVITATION_TOKEN:'');
 const CR_LIMIT = 0.10;
 const INTENSITIES = [
   [2,"Slightly more important"], [3,"Moderately more important"],
@@ -133,7 +134,7 @@ async function ensureRespondentCode(){
   if(!draft.respondentRequestId){draft.respondentRequestId=crypto.randomUUID();saveState();}
   codeDraft=draft;
   const task=(async()=>{
-    const response=await fetch('/.netlify/functions/respondent-code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId:draft.respondentRequestId})});
+    const response=await fetch('/.netlify/functions/respondent-code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId:draft.respondentRequestId,...(INVITATION_TOKEN?{invitationToken:INVITATION_TOKEN}:{})})});
     const data=await response.json();
     if(!response.ok||!/^MWPV-\d{6,9}$/.test(data.code||''))throw Error(data.error||'Could not generate a respondent code. Please retry.');
     if(state!==draft)return null;
