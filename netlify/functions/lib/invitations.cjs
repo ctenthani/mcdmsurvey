@@ -38,7 +38,12 @@ function progress(row,feed){
 function message(row,reminder=false){
  const link='https://mcdmsurvey.netlify.app/#invite='+row.token;
  const subject=(reminder?'Reminder: ':'')+'Invitation to contribute to a study on solar PV sustainability in Malawi';
- const text=`I am inviting you to take part in an expert questionnaire for my PhD research at the Malawi University of Business and Applied Sciences (MUBAS). The study aims to develop a Malawi-specific framework for assessing the long-term sustainability of standalone solar photovoltaic (PV) projects.
+ const nameParts=String(row.name||'').trim().split(/\s+/).filter(Boolean);
+ while(nameParts.length&&/^(?:dr|prof|professor|mr|mrs|ms|miss|rev|eng)\.?$/i.test(nameParts[0]))nameParts.shift();
+ const firstName=nameParts[0]||'colleague';
+ const text=`Dear ${firstName},
+
+I am inviting you to take part in an expert questionnaire for my PhD research at the Malawi University of Business and Applied Sciences (MUBAS). The study aims to develop a Malawi-specific framework for assessing the long-term sustainability of standalone solar photovoltaic (PV) projects.
 
 The questionnaire uses the Analytic Hierarchy Process (AHP). You will compare two criteria at a time and indicate which you consider more important for project sustainability and by how much. All eligible respondents complete a short set of comparisons across the main sustainability dimensions. You can then select one or more sections that match your expertise. The questionnaire provides definitions, displays an estimated completion time based on your selection, and lets you review your answers before submitting.
 
