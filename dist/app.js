@@ -1,6 +1,6 @@
 "use strict";
 
-const VERSION = "2026.12.14-v5";
+const VERSION = "2026.12.16-v6";
 const INVITATION_TOKEN = new URLSearchParams((window.location?.hash||'').replace(/^#/, '')).get('invite')||'';
 const STORAGE_KEY = "malawi-solar-ahp-survey-v2"+(INVITATION_TOKEN?':invite:'+INVITATION_TOKEN:'');
 const CR_LIMIT = 0.10;
@@ -104,6 +104,7 @@ const blankState = () => ({
   startedAt: new Date().toISOString(),
   consent: "",
   profile: {respondent_code:"", stakeholder_group:"", organisation:"", job_role:"", energy_experience:"", sector_involvement:"", decision_role:"", time_commitment:"", conflict_interest:"", ahp_familiarity:"", district:""},
+  selectedModules: null,
   answers: {},
   pendingAnswers: {},
   revisionLog: [],
@@ -181,7 +182,7 @@ function numericAnswer(key) {
 }
 
 function applicableBlocks() {
-  const assigned = MODULES_BY_STAKEHOLDER[state.profile.stakeholder_group] || [];
+  const assigned = Array.isArray(state.selectedModules)?state.selectedModules:(MODULES_BY_STAKEHOLDER[state.profile.stakeholder_group] || []);
   return [BLOCKS[0], ...BLOCKS.slice(1).filter(b => assigned.includes(b.id))];
 }
 
@@ -245,7 +246,7 @@ function eligibilityStatus() {
 
 function introValid() {
   const p=state.profile;
-  return state.consent === "yes" && eligibilityStatus().eligible && p.respondent_code.trim() && p.stakeholder_group && p.job_role.trim() && p.ahp_familiarity;
+  return state.consent === "yes" && eligibilityStatus().eligible && p.respondent_code.trim() && p.stakeholder_group && p.job_role.trim() && p.ahp_familiarity && applicableBlocks().length>1;
 }
 
 function maxUnlockedPosition() {
@@ -292,7 +293,9 @@ function renderNav() {
 
 function renderIntro() {
   const p=state.profile;
-  const estimate=COMPLETION_ESTIMATES[p.stakeholder_group];
+  const comparisonCount=applicableBlocks().reduce((total,b)=>total+pairsFor(b).length,0);
+  const minutes=Math.max(5,Math.ceil(comparisonCount/3));
+  const estimate={comparisons:comparisonCount,minutes:minutes+'–'+(minutes+5)+' minutes'};
   return `${window.StudyInformation.introHtml}
   <details class="start-help"><summary>How to answer — with an example</summary>
   <div class="instruction-grid">
@@ -335,7 +338,10 @@ function renderIntro() {
     ${selectField("ahp_familiarity","Familiarity with AHP (Analytic Hierarchy Process)",p.ahp_familiarity,[["","Select one"],["none","No prior familiarity"],["basic","Basic familiarity"],["used","Have used AHP before"],["expert","Advanced or expert experience"]],true)}
     ${field("district","District or principal area of work",p.district,"Optional.",false)}
   </div>
-  ${p.stakeholder_group?`<div class="module-assignment"><p><strong>Your assigned modules:</strong> Sustainability dimensions, ${applicableBlocks().slice(1).map(b=>escapeHtml(b.title)).join(", ")}.</p><p><strong>Estimated completion time:</strong> ${escapeHtml(estimate.minutes)} for ${estimate.comparisons} comparisons. You may take longer if you choose to review your answers.</p></div>`:""}
+  <fieldset class="expertise-selection"><legend>Choose sections that match your expertise</legend><p>Everyone answers the main sustainability dimensions. Select one or more additional sections. Suggested sections are preselected for your stakeholder group; you can change them.</p>
+    ${BLOCKS.slice(1).map(b=>`<label class="consent-option"><input type="checkbox" data-expertise="${b.id}" ${applicableBlocks().some(selected=>selected.id===b.id)?'checked':''}> <span>${escapeHtml(b.title)}</span></label>`).join('')}
+  </fieldset>
+  ${p.stakeholder_group?`<div class="module-assignment"><p><strong>Your selected sections:</strong> Sustainability dimensions, ${applicableBlocks().slice(1).map(b=>escapeHtml(b.title)).join(", ")}.</p><p><strong>Estimated completion time:</strong> ${escapeHtml(estimate.minutes)} for ${estimate.comparisons} comparisons. You may take longer if you choose to review your answers.</p></div>`:""}
   ${validationMessage?`<p class="validation-summary" role="alert">${escapeHtml(validationMessage)}</p>`:""}`;
 }
 
@@ -528,6 +534,9 @@ function wireScreen() {
   if (state.step===0) {
     screen.querySelectorAll('input[type="radio"],select').forEach(el=>el.addEventListener("change",()=>{
       collectVisibleFields(); saveState(); validationMessage=""; render();
+    }));
+    screen.querySelectorAll('[data-expertise]').forEach(el=>el.addEventListener('change',()=>{
+      collectVisibleFields();state.selectedModules=[...screen.querySelectorAll('[data-expertise]:checked')].map(input=>input.dataset.expertise);saveState();validationMessage='';render();
     }));
     screen.querySelectorAll('input[type="text"]:not([readonly])').forEach(el=>el.addEventListener("input",()=>{state.profile[el.name]=el.value;saveState();renderNav();}));
   } else if (state.step<=BLOCKS.length) {

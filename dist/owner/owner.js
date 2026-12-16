@@ -29,6 +29,7 @@ setInterval(loadLiveSubmissions,15000);
 async function loadLiveSubmissions(){
   if(refreshing||deletingSelected)return;
   refreshing=true;
+  updateSelectionCount();
   const button=document.getElementById("refreshLive");
   button.disabled=true;
   try{
@@ -53,6 +54,7 @@ async function loadLiveSubmissions(){
     document.getElementById("ownerStatus").innerHTML=`<span class="flag warn">Connection problem</span> ${escapeHtml(error.message)} The CSV backup remains available below.`;
   }finally{
     refreshing=false;
+    updateSelectionCount();
     button.disabled=false;
   }
 }
@@ -90,7 +92,7 @@ async function clearAllSubmissions(){
 function updateSelectionCount(){
   const button=document.getElementById('deleteSelected');
   button.textContent='Delete selected ('+selectedResponses.size+')';
-  button.disabled=deletingSelected||!selectedResponses.size||selectedResponses.size>100;
+  button.disabled=refreshing||deletingSelected||!selectedResponses.size||selectedResponses.size>100;
 }
 function renderResponseDirectory(){
   const available=new Set(liveResponses.map(r=>r.id));

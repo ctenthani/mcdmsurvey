@@ -14,13 +14,7 @@ function response(statusCode, payload) {
   };
 }
 
-function ownerUser(context) {
-  const user = context && context.clientContext && context.clientContext.user;
-  const roles = user && user.app_metadata && Array.isArray(user.app_metadata.roles)
-    ? user.app_metadata.roles
-    : [];
-  return user && roles.includes("owner") ? user : null;
-}
+const {ownerUser}=require("./lib/owner-auth.cjs");
 
 async function apiFetch(path, token, options = {}) {
   const result = await fetch(`${API_ROOT}${path}`, {
@@ -65,7 +59,7 @@ async function deleteAllSubmissions(formId, token) {
 
 exports.handler = async function handler(event, context) {
   if (!["GET", "DELETE"].includes(event.httpMethod)) return response(405, { error: "Method not allowed." });
-  if (!ownerUser(context)) return response(403, { error: "Owner access is required." });
+  if (!await ownerUser(event,context)) return response(403, { error: "Owner access is required." });
 
   const token = process.env.NETLIFY_ACCESS_TOKEN;
   const siteId = process.env.NETLIFY_SITE_ID;
@@ -87,11 +81,18 @@ exports.handler = async function handler(event, context) {
         if (!Array.isArray(body.ids) || !body.ids.length || body.ids.length > 100 || body.ids.some(id => typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(id))) return response(400, { error: "Select between 1 and 100 valid responses." });
         const ids = [...new Set(body.ids)];
         if (body.confirmation !== 'DELETE SELECTED ' + ids.length) return response(400, { error: "Selected response confirmation does not match." });
-        // Validate every target against this site's survey before deleting any record.
-        for (const id of ids) {
-          const item = await apiFetch('/submissions/' + encodeURIComponent(id), token);
-          if (String(item.form_id) !== String(form.id)) return response(403, { error: "A selected response does not belong to this survey." });
+        // Netlify exposes form-scoped lists and DELETE, not GET /submissions/:id.
+        // Establish membership from this form before deleting any selected target.
+        const remaining = new Set(ids);
+        for (const state of ['', 'spam']) {
+          for (let page=1; page<=100 && remaining.size; page++) {
+            const batch=await apiFetch('/forms/'+encodeURIComponent(form.id)+'/submissions?per_page=100&page='+page+(state?'&state=spam':''),token);
+            batch.forEach(item=>remaining.delete(item.id));
+            if(batch.length<100)break;
+          }
+          if(!remaining.size)break;
         }
+        if(remaining.size)return response(403,{error:'A selected response is no longer available in this survey. Refresh the response list and try again.'});
         const deletedIds = [];
         for (const id of ids) {
           try { await apiFetch('/submissions/' + encodeURIComponent(id), token, { method: 'DELETE' }); deletedIds.push(id); }

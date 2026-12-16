@@ -37,6 +37,24 @@ function progress(row,feed){
 }
 function message(row,reminder=false){
  const link='https://mcdmsurvey.netlify.app/#invite='+row.token;
- return {to:row.email,subject:(reminder?'Reminder: ':'Invitation: ')+'MUBAS Solar PV PhD study',text:'Dear '+row.name+',\n\n'+(reminder?'This is a gentle reminder about the invitation below. If you have already submitted using a different link, please let me know.':'I invite you to contribute your expert views to my PhD study on the sustainability of standalone solar PV projects in Malawi.')+'\n\nThe questionnaire takes approximately 10–15 minutes. Participation is voluntary, and all collected data will be used solely for academic purposes. No prior knowledge of the Analytic Hierarchy Process (AHP) is required.\n\nYour personal questionnaire link:\n'+link+'\n\nPlease use this link so I can record that you have responded and avoid sending unnecessary reminders. Your contact details are kept in a separate invitation register; questionnaire answers are recorded under a respondent code. Please do not forward your personal link.\n\nThank you,\nChifundo Tenthani\nMalawi University of Business and Applied Sciences (MUBAS)\nctenthani@mubas.ac.mw\nPhone / WhatsApp: +265 888 381 177'};
+ const subject=(reminder?'Reminder: ':'')+'Invitation to contribute to a study on solar PV sustainability in Malawi';
+ const text=`I am inviting you to take part in an expert questionnaire for my PhD research at the Malawi University of Business and Applied Sciences (MUBAS). The study aims to develop a Malawi-specific framework for assessing the long-term sustainability of standalone solar photovoltaic (PV) projects.
+
+The questionnaire uses the Analytic Hierarchy Process (AHP). You will compare two criteria at a time and indicate which you consider more important for project sustainability and by how much. All eligible respondents complete a short set of comparisons across the main sustainability dimensions. You can then select one or more sections that match your expertise. The questionnaire provides definitions, displays an estimated completion time based on your selection, and lets you review your answers before submitting.
+
+Your responses will be combined with those of other experts to determine the relative weights of the criteria in the proposed framework. We are seeking your professional judgement; there are no right or wrong answers.
+
+Questionnaire: ${link}
+
+Participation is voluntary. Please read the study information and consent statement at the start of the questionnaire before deciding whether to proceed. If you have any questions about the study or the questionnaire, please reply to this email.
+
+Thank you for considering this invitation. Your experience would help ensure that the framework reflects the conditions under which standalone solar PV projects are implemented and maintained in Malawi.
+
+Kind regards,
+Chifundo Tenthani
+PhD Researcher`;
+ const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const html=text.split('\n\n').map(para=>'<p>'+escape(para).replace(escape('Questionnaire: '+link),'<strong>Questionnaire:</strong> <a href="'+escape(link)+'">Open questionnaire</a>').replace('Chifundo Tenthani','<strong>Chifundo Tenthani</strong>').replace(/\n/g,'<br>')+'</p>').join('');
+ return {to:row.email,subject,text,html};
 }
 module.exports={read,mutate,create,resolve,progress,message};
