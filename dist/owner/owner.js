@@ -22,6 +22,7 @@ const clearConfirmation=document.getElementById("clearConfirmation");
 const clearSubmissions=document.getElementById("clearSubmissions");
 clearConfirmation.addEventListener("input",()=>{clearSubmissions.disabled=clearConfirmation.value!=="CLEAR ALL DATA";});
 clearSubmissions.addEventListener("click",clearAllSubmissions);
+document.getElementById("deleteSelected").addEventListener("click",deleteSelectedResponses);
 renderFrameworkGraphic();
 loadLiveSubmissions();
 setInterval(loadLiveSubmissions,15000);
