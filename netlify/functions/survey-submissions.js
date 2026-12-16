@@ -93,6 +93,7 @@ exports.handler = async function handler(event, context) {
           if(!remaining.size)break;
         }
         if(remaining.size)return response(403,{error:'A selected response is no longer available in this survey. Refresh the response list and try again.'});
+        if(body.dryRun===true)return response(200,{validated:ids.length,ids});
         const deletedIds = [];
         for (const id of ids) {
           try { await apiFetch('/submissions/' + encodeURIComponent(id), token, { method: 'DELETE' }); deletedIds.push(id); }

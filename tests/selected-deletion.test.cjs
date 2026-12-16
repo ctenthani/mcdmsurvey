@@ -10,6 +10,7 @@ test('selected deletion validates ownership of all records before deleting and r
  assert.equal((await handler(request(['a']),{})).statusCode,403);
  assert.equal((await handler(request(['a','foreign']),owner)).statusCode,403);assert.deepEqual(deleted,[]);
  assert.equal((await handler({...request(['a']),body:JSON.stringify({ids:['a'],confirmation:'wrong'})},owner)).statusCode,400);
+ const preview=await handler({...request(['a','b']),body:JSON.stringify({ids:['a','b'],confirmation:'DELETE SELECTED 2',dryRun:true})},owner);assert.equal(preview.statusCode,200);assert.equal(JSON.parse(preview.body).validated,2);assert.deepEqual(deleted,[]);
  const result=await handler(request(['a','b']),owner);assert.equal(result.statusCode,200);assert.deepEqual(deleted,['a','b']);assert.equal(JSON.parse(result.body).deleted,2);
  }finally{global.fetch=oldFetch;if(oldToken===undefined)delete process.env.NETLIFY_ACCESS_TOKEN;else process.env.NETLIFY_ACCESS_TOKEN=oldToken;if(oldSite===undefined)delete process.env.NETLIFY_SITE_ID;else process.env.NETLIFY_SITE_ID=oldSite;}
 });

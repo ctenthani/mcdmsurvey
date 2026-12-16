@@ -105,18 +105,25 @@ function renderResponseDirectory(){
 async function deleteSelectedResponses(){
   if(deletingSelected||refreshing||!selectedResponses.size||selectedResponses.size>100)return;
   const ids=[...selectedResponses],codes=liveResponses.filter(r=>selectedResponses.has(r.id)).map(r=>r.data.respondent_code||r.id);
-  if(!window.confirm('Permanently delete '+ids.length+' selected response(s)?\n'+codes.join(', ')+'\nThis cannot be undone. Other responses will be kept.'))return;
   deletingSelected=true;updateSelectionCount();
-  const status=document.getElementById('selectionStatus');status.textContent='Deleting selected responses…';
-  try{
-    const response=await fetch('/.netlify/functions/survey-submissions',{method:'DELETE',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({ids,confirmation:'DELETE SELECTED '+ids.length})});
+  const status=document.getElementById('selectionStatus');status.textContent='Checking selected responses…';
+  const request=async dryRun=>{
+    const response=await fetch('/.netlify/functions/survey-submissions',{method:'DELETE',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({ids,confirmation:'DELETE SELECTED '+ids.length,dryRun})});
     const payload=await response.json();
     if(!response.ok)throw new Error(payload.error||'Deletion failed.');
+    return payload;
+  };
+  try{
+    await request(true);
+    if(!window.confirm('Permanently delete '+ids.length+' selected response(s)?\n'+codes.join(', ')+'\nThis cannot be undone. Other responses will be kept.')){status.textContent='Deletion cancelled. No responses removed.';return;}
+    status.textContent='Deleting selected responses…';
+    const payload=await request(false);
     selectedResponses.clear();localStorage.removeItem('ahpAggregatedFramework');
     status.textContent=payload.deleted+' selected response(s) deleted.';
   }catch(error){status.textContent=error.message;}
   finally{deletingSelected=false;await loadLiveSubmissions();updateSelectionCount();}
 }
+
 
 function parseCSV(text){
   const rows=[];let row=[],field="",quoted=false;
