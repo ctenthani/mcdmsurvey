@@ -11,7 +11,7 @@ async function feed(event,context){
 exports.handler=async(event,context)=>{
  if(!await ownerUser(event,context))return reply(403,{error:'Owner access is required.'});
  if(!['GET','POST'].includes(event.httpMethod))return reply(405,{error:'Method not allowed.'});
- const sender='MUBAS Solar PV Study <research@nsanja.app>';
+ const sender='Chifundo Tenthani - MUBAS <research@nsanja.app>';
  const emailReady=!!process.env.RESEND_API_KEY;
  try{
   // Explicit server credentials use the authoritative Blobs API. The legacy
